@@ -183,13 +183,10 @@ function Changes({ player: p }: { player: Learner }) {
 }
 
 function Fine({ data }: { data: PracticeData }) {
-  const { change, players } = data.on_stage
   return (
     <p className="hint">
       Simulated: {data.runs} series for each champion, with both teams drafting the way they have on stage. A difference of a point or two between champions is
-      noise. A champion you add counts like four stage games, and the other side is assumed to know about it. Real matches point the same way: for each champion
-      players had added to their comfort pool, they were off comfort {Math.abs(points(change))} points less often late in a series ({players} players, each
-      compared with themselves a few months earlier). None of this says who wins.
+      noise. A champion you add counts like four stage games, and the other side is assumed to know about it and to plan around it. None of this says who wins.
     </p>
   )
 }

@@ -40,25 +40,9 @@
   .answer .why { grid-column: 1; }
 }
 
-/* ---- plan: which of their champions to take first ---- */
-.first { width: 100%; margin-top: 6px; transition: opacity .15s .12s; }
-.first:has(ol)[aria-busy='true'] { opacity: .45; }
-.first ol { display: grid; grid-template-columns: repeat(4, minmax(0, 96px)); gap: 10px 6px; margin: 8px 0 8px -10px; }
-.first button { display: grid; justify-items: center; align-content: start; gap: 3px; width: 100%; height: 100%; padding: 4px 2px 5px; border: 0; background: none; font-weight: 400; line-height: 1.25; }
-.first button:hover { background: none; }
-.first button:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.first button b { margin-top: 3px; font-size: 15px; }
-.first button small { color: var(--ink); }
-/* The panel makes the right column the taller one, so the pick order moves up next to it. */
-@media (min-width: 1100px) {
-  .call:has(.first) { grid-row: span 2; }
-  .call:has(.first) + .order { grid-column: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 36px; }
-  .call:has(.first) + .order > :first-child { grid-row: span 2; }
-}
-
 @media print {
   .surface:has(.week) { page: report; }
-  .decide, .learners button.plain, .first { display: none; }
+  .decide, .learners button.plain { display: none; }
   .answer { grid-template-columns: auto minmax(0, 6fr) minmax(0, 5fr); gap: 4px 18px; }
   .fresh > section.answer { margin-top: 8px; }
   .answer h2 { font-size: 17px; }
