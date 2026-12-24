@@ -124,8 +124,10 @@ server either, and what a visitor enters never leaves their device.
   exist by the time something reads them, a variable and an import nobody used and two parameters nothing read. WebStorm
   found seven places where several actions were squeezed into one expression. Tests had passed over all of them, and all
   of them are fixed. PyCharm's check ran without numpy's type definitions. With them, a single file took it minutes.
+- **Qodana** repeats PyCharm's checks on GitHub after every push. The first run went through 115 checks and found no
+  errors or warnings, only 27 remarks on style.
 - **JetBrains' HTTP Client** sends the running app the questions the web app asks it, 14 requests with 15 checks on the
-  answers. All of them pass, on the made-up league and on real matches.
+  answers. All of them pass, on the made-up league and on real matches. GitHub repeats them on Linux after every push.
 - **Junie and Air** get a head start: the repository tells an agent how the project works, what the data licence forbids
   and how to check its own work. It also comes with an MCP server, set up for Junie and for Air's cloud tasks. An agent
   that is asked whom we can run out of champions gets the same answer as a coach on the Plan page. Claude wrote these

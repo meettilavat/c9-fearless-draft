@@ -167,12 +167,13 @@ npm run dev                   # work on the web app, with `fearless serve` runni
   demo, data setup, the backtest, training, every group of tests, the web builds and the dev servers. Two data sources
   come with it, the match index and the made-up league. [sql/scouting.sql](sql/scouting.sql) has questions to ask them.
 - **HTTP Client.** `requests/` has a request for every endpoint. The 14 in [requests/api.http](requests/api.http) also
-  check the answers. We ran them with JetBrains' command-line client, on made-up and on real matches, and all 15 checks
-  pass.
+  check the answers. JetBrains' command-line client runs them on GitHub after every push, and all 15 checks pass. They
+  pass on real matches too.
 - **PyCharm and WebStorm inspections.** Run from the command line over the finished code, twice. They found four values
   that might not exist by the time something reads them, two parameters nothing read, an unused variable and an unused
   import, and seven places where several actions were squeezed into one expression. All of them are fixed.
-  `qodana.yaml` sets up PyCharm's part of that for CI.
+- **Qodana.** Repeats PyCharm's part on GitHub after every push, set up in `qodana.yaml`. The first run, on December 24,
+  went through 115 checks and found no errors or warnings, only 27 remarks on style.
 - **Junie and Air.** [AGENTS.md](AGENTS.md) and `.junie/` tell an agent how this project works and what the data licence
   forbids. The app is an MCP server too (`uv run fearless mcp`), so an agent can ask "Who on LYON can we run out of
   champions?" and gets the Plan page's answer. It's set up for Junie and for Air's cloud tasks.
