@@ -53,8 +53,8 @@ def report(model: DraftModel, us: str, them: str, best_of: int = 5, games_played
             return off_comfort(m, us, sim.played[1])[late].mean(0), sim
 
         def go_after(r: int) -> tuple[np.ndarray, Runs]:
-            order = planner.take_order(m, them, us, ROLES[r], usual[1], late, gone)
-            return series(planner.make_lean(m, us, games, best_of, ROLES[r], wants=planner.one_per_game(order, games, {})))
+            pool = planner.theirs(m, them, us, ROLES[r], usual[1], late, gone)
+            return series(planner.make_lean(m, games, planner.one_per_game(pool, games, best_of)))
         usual = series()
         return [usual, *planner.side_by_side(go_after, list(targets))]
 
