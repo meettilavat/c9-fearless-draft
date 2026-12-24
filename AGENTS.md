@@ -1,0 +1,75 @@
+# Fearless, for coding agents
+
+Fearless plans League of Legends series under hard Fearless rules: a champion either team picks is gone for both teams
+for the rest of the series. One question holds it together: **who can we run out of champions?** New work helps to
+answer it, or makes the answer easier to believe or use. [README.md](README.md) says what the app does,
+[METHODOLOGY.md](METHODOLOGY.md) how it works, how it was checked and which ideas didn't work out.
+
+## The match data is licensed
+
+- It lives outside this repository (`STL_DATA_DIR`, by default `../stl-hackathon-2026-grid-starter`). What the app
+  builds from it goes to `data/`, which git ignores. Don't commit, upload or copy either one, and don't put rows of it
+  in a file that git tracks.
+- Totals, charts and screenshots are fine. Look at `git status` before you propose a commit.
+- Tests and examples use the made-up league from `demo.py`, never a real player's numbers.
+- Leave `LICENSE` as it is.
+
+## Commands
+
+| To | Run |
+|---|---|
+| Start the app without match data | `uv run fearless demo`, then open http://localhost:8000 |
+| Start it with match data | `uv run fearless setup` once, then `uv run fearless serve` |
+| Test the engine, the API and the project files | `uv run pytest` |
+| Check, test and build the web app | `npm ci`, `npm run lint`, `npm test` and `npm run build` in `web/` |
+| Build the demo that runs in the browser | `npm run build:demo`, then `npm run preview:demo`, both in `web/` |
+| See changes to the web app at once | `npm run dev` in `web/` with the app running, then open http://localhost:5173 |
+| Try the API | the requests in `requests/` |
+| Rerun every check on real matches | `uv run fearless-backtest`, then `uv run fearless-evidence` |
+
+## Before you change something
+
+- "How it's built" in the README says what each module does. The app, its printed pages and the MCP server all get their
+  numbers from the functions in `api.py`. Don't work out a number a second time.
+- The server keeps nothing about a coach. Plans, line-up changes and notes on pools stay in the browser and come along
+  with each request.
+- `results.json`, `evidence.json` and `weights.json` are written by `fearless-backtest`, `fearless-evidence` and
+  `fearless-train`. Don't edit them by hand.
+- `web/dist` is committed, so the app runs without Node. After a change in `web/`, build it and keep the result.
+- The browser demo runs the same Python on the visitor's device, without a server and without threads. The only packages
+  there are numpy and FastAPI, so `api.py` and what it imports can't need more. See `web/src/demo/bridge.py`.
+- A new endpoint gets a request in `requests/api.http`, or in `requests/follow.http` if it streams. A test looks for it.
+- Anything that shows a number or changes the model: read [.junie/rules/evidence.md](.junie/rules/evidence.md) first.
+- Anything in `web/`: read [.junie/rules/web.md](.junie/rules/web.md) first.
+- Ask before you add a dependency.
+
+## Before you call it done
+
+- `uv run pytest` passes. A fix comes with a test that failed without it.
+- For the web app: lint, tests and build pass, and you looked at the page 1440 and 390 pixels wide.
+- Say what you didn't check.
+
+## Ask Fearless itself
+
+`uv run fearless mcp` is an MCP server. It answers questions like "Who on LYON can we run out of champions, and what
+do we take in game 1?" with the app's own numbers. Without match data it answers from the made-up league and says so.
+With match data, the answers also reach whoever runs the agent's model, so a tool gives totals and short lists and never
+raw rows.
+
+- Junie finds it in `.junie/mcp/mcp.json`, also inside Air. Claude Code and Air's cloud tasks find it in `.mcp.json`.
+- Other agents of Air inside an IDE get their servers from your own settings. Open Settings | AI | Air | MCP Servers,
+  click Edit MCPs and add:
+
+  ```json
+  {
+    "mcpServers": {
+      "fearless": {
+        "command": "uv",
+        "args": ["--directory", "<path to this folder, with />", "run", "python", "-m", "fearless.cli", "mcp"]
+      }
+    }
+  }
+  ```
+
+Keep `python -m fearless.cli` in these files. On Windows, a running `fearless.exe` stops uv from updating the project.
+To add a tool, read the top of `src/fearless/mcp_server.py`.

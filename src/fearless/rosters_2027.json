@@ -24,8 +24,8 @@
       "lineup": {"top": "Srtty", "jungle": "Contractz", "mid": "PhyMini", "bot": "Yakkey", "support": "Mixtsure"}
     },
     "Team Liquid Alienware": {
-      "status": "reported",
-      "source": "https://www.sheepesports.com/us/articles/team-liquid-completed-roster-for-lcs-2027/en",
+      "status": "announced",
+      "source": "https://www.strafe.com/news/read/team-liquid-signs-ackerman-to-replace-corejj-for-the-2027-lcs-season/",
       "lineup": {"top": "Morgan", "jungle": "Josedeodo", "mid": "Quid", "bot": "FBI", "support": "Ackerman"}
     },
     "FlyQuest": {
@@ -34,22 +34,81 @@
       "lineup": {"top": "Zamudo", "jungle": "Yukino", "mid": "Hwichan", "bot": "Tactical", "support": "Cryogen"}
     },
     "Sentinels": {
-      "status": "reported",
-      "source": "https://www.sheepesports.com/us/articles/sentinels-completed-roster-for-lcs-2027/en",
+      "status": "announced",
+      "source": "https://lol.fandom.com/wiki/Sentinels",
       "lineup": {"top": "Horder", "jungle": "HamBak", "mid": "DARKWINGS", "bot": "Rahel", "support": "Huhi"}
     },
     "OpTic Gaming": {
       "status": "reported",
-      "source": "https://www.sheepesports.com/us/articles/optic-completed-roster-for-lcs-2027/en",
+      "source": "https://earlygame.com/news/lol/the-green-wall-returns-optic-gaming-is-giving-the-lcs-a-second-shot",
       "lineup": {"top": "Dhokla", "jungle": "KryRa", "mid": "Toasty", "bot": "Zven", "support": "Isles"}
     }
   },
   "pools": {
     "Frog": {
-      "source": "https://gol.gg/players/player-stats/5203/season-ALL/split-ALL/tournament-ALL/champion-ALL/",
-      "about": "Stage games in 2025 and 2026 (LCK and LCK CL), champions with 3 or more",
-      "games": {"Jayce": 25, "Ambessa": 24, "Gnar": 24, "Rumble": 22, "Renekton": 19, "Jax": 18, "K'Sante": 14, "Sion": 14,
-                "Yorick": 14, "Aatrox": 8, "Galio": 6, "Gwen": 6, "Olaf": 6, "Aurora": 4, "Kennen": 4, "Gragas": 3}
+      "source": "https://gol.gg/players/player-stats/5203/season-S16/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Stage games as top in gol.gg's 2025 and 2026 seasons (227): LCK CL, LCK, and 6 KeSPA Cup games from late 2024. Champions with 3 or more. 2025 is on the same address with season-S15.",
+      "games": {"Jayce": 25, "Ambessa": 24, "Gnar": 24, "Rumble": 22, "Renekton": 19, "Jax": 18, "K'Sante": 14,
+                "Sion": 14, "Yorick": 14, "Aatrox": 8, "Galio": 6, "Gwen": 6, "Olaf": 6, "Aurora": 4, "Kennen": 4,
+                "Gragas": 3}
+    },
+    "PhyMini": {
+      "source": "https://gol.gg/players/player-stats/6212/season-ALL/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as mid in 2025 and 2026 (68), all in the NACL: Apex Mission Impossible, Luminosity Gaming, NRG. Champions with 3 or more.",
+      "games": {"Viktor": 11, "Orianna": 7, "Azir": 6, "Ryze": 6, "Aurora": 5, "Yone": 5, "Mel": 4, "Annie": 3,
+                "Cassiopeia": 3, "Hwei": 3, "Tristana": 3, "Ziggs": 3}
+    },
+    "Yakkey": {
+      "source": "https://gol.gg/players/player-stats/4068/season-S16/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as bot in 2025 and 2026 (104): EBL, LFL Division 2, EMEA Masters, NLC and LFL, last with Vitality.Bee. Champions with 3 or more. 2025 is on the same address with season-S15.",
+      "games": {"Varus": 17, "Corki": 13, "Jhin": 10, "Ezreal": 7, "Yunara": 7, "Ashe": 6, "Jinx": 6, "Kai'Sa": 6,
+                "Sivir": 6, "Miss Fortune": 5, "Zeri": 5, "Ziggs": 5}
+    },
+    "Zamudo": {
+      "source": "https://gol.gg/players/player-stats/4595/season-S16/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as top in 2025 and 2026 (85): NACL with DarkZero Dragonsteel and NRG, LTA South with Isurus. Champions with 3 or more. 2025 is on the same address with season-S15.",
+      "games": {"Rumble": 17, "Ambessa": 8, "Sion": 8, "Gangplank": 6, "Gwen": 6, "Jayce": 6, "Gnar": 5, "Olaf": 4,
+                "Rek'Sai": 3}
+    },
+    "Hwichan": {
+      "source": "https://gol.gg/players/player-stats/6620/season-S16/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as mid from December 2025 to September 2026 (122): LCK CL, KeSPA Cup and World Star Challengers Invitational, all with KT Rolster. Champions with 3 or more. gol.gg has no earlier games.",
+      "games": {"Akali": 20, "Taliyah": 12, "Orianna": 11, "Ahri": 9, "LeBlanc": 8, "Viktor": 7, "Cassiopeia": 6,
+                "Tristana": 6, "Ryze": 5, "Syndra": 5, "Yone": 5, "Anivia": 4, "Azir": 4, "Aurora": 3, "Lissandra": 3,
+                "Locke": 3}
+    },
+    "Yukino": {
+      "source": "https://gol.gg/players/player-stats/4873/season-S16/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as jungle in 2025 and 2026 (189), all with Karmine Corp Blue: LFL, EMEA Masters and LEC Versus. Champions with 3 or more. 2025 is on the same address with season-S15.",
+      "games": {"Xin Zhao": 29, "Vi": 27, "Pantheon": 25, "Jarvan IV": 24, "Wukong": 17, "Trundle": 15, "Nocturne": 13,
+                "Naafiri": 10, "Sejuani": 5, "Skarner": 5, "Lee Sin": 4, "Maokai": 4, "Aatrox": 3}
+    },
+    "Horder": {
+      "source": "https://gol.gg/players/player-stats/6214/season-ALL/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as top in 2025 and 2026 (121), gol.gg's own count: NACL and World Star Challengers Invitational with Conviction, Supernova and Cupid Esports. That page has no games from the LCS Promotion Tournament in October 2026. Champions with 3 or more.",
+      "games": {"Ambessa": 17, "Jayce": 17, "Jax": 14, "K'Sante": 10, "Rumble": 10, "Gnar": 9, "Gwen": 5, "Sion": 5,
+                "Olaf": 4, "Yorick": 4, "Aatrox": 3, "Zaahen": 3}
+    },
+    "Toasty": {
+      "source": "https://gol.gg/players/player-stats/4597/season-S16/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as mid in 2025 and 2026 (147): NACL with DarkZero Dragonsteel, Prime League and EMEA Masters with G2 NORD. Champions with 3 or more. 2025 is on the same address with season-S15.",
+      "games": {"Viktor": 15, "Ryze": 14, "Taliyah": 13, "Azir": 12, "Orianna": 12, "Ahri": 9, "Akali": 9, "Aurora": 9,
+                "Cassiopeia": 8, "Anivia": 7, "Sylas": 7, "Yone": 7, "Syndra": 6, "Galio": 4, "Annie": 3, "Locke": 3,
+                "Mel": 3}
+    },
+    "Clear": {
+      "source": "https://gol.gg/players/player-stats/3421/season-S16/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as top in 2025 and 2026 (254), all with BNK FearX: LCK, LCK Cup, LCK CL, First Stand, KeSPA Cup, Esports World Cup qualifier and Demacia Cup. Champions with 3 or more. 2025 is on the same address with season-S15.",
+      "games": {"Rumble": 38, "K'Sante": 32, "Renekton": 32, "Sion": 23, "Ambessa": 16, "Jayce": 15, "Gnar": 13,
+                "Gwen": 13, "Jax": 10, "Yorick": 9, "Olaf": 7, "Aatrox": 6, "Aurora": 5, "Kennen": 4, "Nidalee": 4,
+                "Vayne": 4, "Kled": 3, "Rek'Sai": 3}
+    },
+    "Ackerman": {
+      "source": "https://gol.gg/players/player-stats/3640/season-S16/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Official games as support in 2025 and 2026 (166): LTA with Isurus, then CBLOL, Esports World Cup and Worlds with LOS. Champions with 3 or more. 2025 is on the same address with season-S15.",
+      "games": {"Alistar": 24, "Rakan": 17, "Nautilus": 15, "Bard": 14, "Neeko": 13, "Karma": 12, "Leona": 9,
+                "Lulu": 9, "Milio": 8, "Nami": 6, "Rell": 6, "Renata Glasc": 6, "Anivia": 4, "Seraphine": 4, "Shen": 4,
+                "Camille": 3, "Poppy": 3}
     }
   }
 }

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from fearless import backtest
 from fearless.api import app
 from fearless.config import RESULTS_PATH, ROLES
+from fearless.data import get_store
 from fearless.draft import WEIGHTS_PATH
 
 client = TestClient(app)
@@ -101,6 +102,16 @@ def test_replay_knows_only_earlier_days(meta):
         assert {p["champion"] for p in g["played"]} == {s["champion"] for s in g["steps"] if s["action"] == "pick"}
         for p in g["played"]:  # champions are listed under the team that picked them
             assert (p["side"], p["champion"]) in {(s["side"], s["champion"]) for s in g["steps"]}
+
+
+def test_the_first_day_in_the_data_is_left_out():
+    """Nothing was known before it, so there's nothing to compare the matches of that day with."""
+    first = min(get_store().series.values(), key=lambda s: s.scheduled)
+    us, them = first.games[0].blue, first.games[0].red
+    assert first.series_id not in [r["series_id"] for r in client.get("/api/series?limit=1000").json()]
+    assert client.get(f"/api/series/{first.series_id}").status_code == client.get(f"/api/follow/{first.series_id}").status_code == 404
+    r = client.get(f"/api/meetings?us={us}&them={them}&season={first.scheduled.year}")
+    assert r.status_code == 200 and first.series_id not in [m["series_id"] for m in r.json()["meetings"]]
 
 
 def test_backtest_on_made_up_data_leaves_the_published_results_alone(monkeypatch, capsys):

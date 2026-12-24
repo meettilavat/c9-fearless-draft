@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery, type Bin, type HitRates, type ProofData, type SeriesRow } from '../lib/api'
+import type { Evidence } from '../lib/evidence'
 import { day, pct, plural } from '../lib/format'
 import { useApp } from '../lib/series'
 import { vars } from '../lib/style'
@@ -7,22 +8,24 @@ import { Choice, Fresh, Stroke } from '../parts/controls'
 
 /** Why a coach should, and shouldn't, believe the rest of the app. */
 export function Proof() {
-  const query = useQuery<ProofData>('/api/proof')
-  const d = query.data
+  const results = useQuery<ProofData>('/api/proof')
+  const evidence = useQuery<Evidence>('/api/evidence')
+  const [d, e] = [results.data, evidence.data]
   return (
     <>
       <h1>How often is it right?</h1>
-      <Fresh query={query}>
-        {d && (
+      <Fresh query={{ data: d && e, loading: results.loading || evidence.loading, error: results.error ?? evidence.error }}>
+        {d && e && (
           <>
             <p className="lead">
               We replayed {d.games} real {Object.keys(d.by_league).join(' and ')} games from {day(d.start)} to {day(d.end)}, one match day at a
               time. For each day the app only knew what had happened before it.
             </p>
             <Drain d={d} />
-            <Forecasts d={d} />
+            <Taken e={e} />
+            <Forecasts d={d} e={e} />
             <Guesses d={d} />
-            <Limits d={d} />
+            <Limits d={d} e={e} />
           </>
         )}
       </Fresh>
@@ -62,8 +65,43 @@ function Drain({ d }: { d: ProofData }) {
   )
 }
 
-function Forecasts({ d }: { d: ProofData }) {
+function Taken({ e }: { e: Evidence }) {
+  const [none, , two] = e.taken.levels
+  const label = ['None taken', 'One taken', 'Two taken', 'Three or more']
+  return (
+    <section className="claim">
+      <div>
+        <h2>It’s the other team’s picks that do it</h2>
+        <p>
+          Players use up their own champions too, so here we only count what the other team took from them. With none taken, players were off comfort{' '}
+          {pct(none.happened)} of the time. With two taken it was {pct(two.happened)}.
+        </p>
+        <p>The app has the size right. Knowing only which champions were gone, it said {pct(none.said)} and {pct(two.said)} for the same games.</p>
+        <p className="hint">
+          {e.players} players in {e.series} series since {month(e.start)}, each compared with their own average. The game number, the size of
+          their pool and what their own team had used are held equal. When the player opposite took a champion they don’t play, it didn’t
+          push them off comfort.
+        </p>
+      </div>
+      <figure>
+        <figcaption>How often players were off comfort, by how many of their champions the other team had taken</figcaption>
+        <dl className="bars wide">
+          {e.taken.levels.map((l) => (
+            <div key={l.taken}>
+              <dt>{label[l.taken]}</dt>
+              <dd><Stroke value={l.happened} mark={l.said} tip={`${pct(l.happened)} off comfort\nThe app said ${pct(l.said)}\n${l.n.toLocaleString('en-US')} times a player drafted`} /></dd>
+            </div>
+          ))}
+        </dl>
+        <p className="hint">The black mark is what the app said.</p>
+      </figure>
+    </section>
+  )
+}
+
+function Forecasts({ d, e }: { d: ProofData; e: Evidence }) {
   const s = d.series
+  const named = e.calls.named
   return (
     <section className="claim">
       <div>
@@ -71,6 +109,10 @@ function Forecasts({ d }: { d: ProofData }) {
         <p>
           Before each of those {s.series} series we simulated it, then checked who really ended up off comfort. Of the third of players it called safest,{' '}
           {pct(s.low_third)} did. Of the third it called most exposed, {pct(s.high_third)} did.
+        </p>
+        <p>
+          That goes for the player it tells you to go after, too. Late in a series, they were off comfort in {pct(named.off / named.of)} of games
+          since {month(e.start)}. It had said {pct(named.said!)}.
         </p>
         <table className="numbers">
           <caption>Off comfort, by game</caption>
@@ -159,15 +201,18 @@ function Hits({ title, model, popular }: { title: string; model: HitRates; popul
   )
 }
 
-function Limits({ d }: { d: ProofData }) {
+function Limits({ d, e }: { d: ProofData; e: Evidence }) {
   const w = d.winners
+  const lane = e.gold_in_lane.minute_15
+  const jungle = e.map_habits.jungle_2026
   return (
     <section>
       <h2>What it can’t do</h2>
       <ul className="limits">
-        <li><b>Tell you who wins.</b> From team strength alone we call {pct(w.strength.accuracy)} of {w.games} games right. Adding everything about the draft makes it {pct(w.strength_and_draft.accuracy)}.</li>
-        <li><b>Promise that off comfort means beaten.</b> Players won more on comfort champions this season, but over both seasons the difference could be luck.</li>
-        <li><b>Prove a plan before you try it.</b> The forecasts were checked against normal drafts. What happens when you go after a player is simulated from the same habits.</li>
+        <li><b>Tell you who wins.</b> From team strength alone we call {pct(w.strength.accuracy)} of {w.games} games right. Adding everything about the draft makes it {pct(w.strength_and_draft.accuracy)}. Teams with more of their champions left didn’t clearly win more.</li>
+        <li><b>Promise that off comfort means beaten.</b> It cost players nothing in lane: after 15 minutes the difference was {Math.abs(lane.gold)} gold, where a typical gap is {lane.typical_gap}. They won less this season, but over both seasons that could be luck.</li>
+        <li><b>Prove a plan before you try it.</b> What losing champions does to a player is measured. How many you can take by going after one is simulated, because nobody does it on purpose yet: the player hit hardest loses {e.focus.happened.toFixed(1)} a series, and drafts that aim at nobody give {e.focus.normal.toFixed(1)}.</li>
+        <li><b>Tell you where their jungler will be.</b> Junglers differ by about {Math.round(jungle.spread_players * 100)} points in how much of the early game they spend on the top half of the map. From one game to the next it’s {Math.round(jungle.spread_games * 100)}, so a habit is hard to see.</li>
         <li><b>See scrims, solo queue or signings.</b> It only knows stage games until you add what you know to a player’s pool.</li>
         <li><b>Predict a surprise.</b> It follows habits, so a champion a team has saved all week will catch it out too.</li>
         <li><b>Mark its own homework perfectly.</b> We compared several versions of the model on these same games, so small differences here mean little.</li>
@@ -187,6 +232,7 @@ function RealSeries() {
         <h2>{meta.data.demo ? 'Try it on a made-up series' : 'Check a real series yourself'}</h2>
         <Choice<string> label="Series of" hideLabel value={team} options={[...teams, ['', 'Everyone']]} onChange={setTeam} />
       </header>
+      <p className="look-back"><a href="#/proof/meetings">What would the plan have said each time {us.name} played {them.name}?</a></p>
       <Fresh query={query}>
         <ul className="results columns">
           {query.data?.map((s) => (
@@ -203,3 +249,5 @@ function RealSeries() {
     </section>
   )
 }
+
+const month = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })

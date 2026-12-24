@@ -1,0 +1,29 @@
+/* The ledge under the whiteboard. A marker line along its edge shows how far the simulator is: the download fills the first
+   two thirds, starting it the rest. */
+.engine {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 10px 30px 12px;
+  border-top: 1px solid var(--edge);
+  background: var(--frame);
+}
+@media screen {
+  body { display: grid; grid-template: 1fr auto / minmax(0, 1fr); min-height: 100dvh; } /* at the bottom of a short page too */
+  html { scroll-padding-bottom: 90px; } /* what gets the focus isn't hidden behind it */
+}
+.engine:empty { display: none; }
+.engine code { padding: 1px 6px; border-radius: 4px; background: var(--board); font-size: 15px; white-space: nowrap; }
+.engine-line {
+  position: absolute;
+  inset: -3px auto auto 0;
+  width: calc(var(--v) * 66%);
+  height: 5px;
+  background: var(--ink);
+  transition: width .3s;
+}
+.engine-line[data-stage='start'] { width: 97%; transition: width 6s cubic-bezier(.1, .6, .3, 1); }
+.engine-line[data-stage='ready'] { width: 100%; }
+@media (max-width: 560px) { .engine { padding-inline: 14px; font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .engine-line, .engine-line[data-stage='start'] { transition: none; } }
+@media print { .engine { display: none; } }

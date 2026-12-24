@@ -1,6 +1,6 @@
 """A made-up league, so anyone can run the app and its tests without the licensed GRID data.
 
-Ten teams of invented players draft two seasons of Fearless series. Nothing here comes from real matches: champion
+Ten teams of invented players draft four splits of Fearless series. Nothing here comes from real matches: champion
 names and usual roles are public knowledge, everything else is drawn from a fixed random seed. Drafts follow simple
 rules (players favour their own champions, bans go at the opponent's) that are deliberately not the app's model.
 
@@ -41,7 +41,7 @@ POOLS = {role: [c.strip() for c in names.split(",")] for role, names in CHAMPION
 NAMES = sorted(c for names in POOLS.values() for c in names)
 IDX = {c: i for i, c in enumerate(NAMES)}
 SPLITS = [(year, name, datetime(year, month, 16, 18, tzinfo=timezone.utc))
-          for year in (2025, 2026) for name, month in (("Winter", 1), ("Spring", 4), ("Summer", 7))]
+          for year, name, month in ((2025, "Summer", 7), (2026, "Winter", 1), (2026, "Spring", 4), (2026, "Summer", 7))]
 
 
 class League:
@@ -49,14 +49,15 @@ class League:
         self.rng = rng = np.random.default_rng(seed)
         self.meta: np.ndarray = np.exp(rng.normal(0, 0.8, len(NAMES)))
         self.strength = dict(enumerate(rng.normal(0, 0.45, len(TEAMS))))
-        # What each player likes to play: a few favourites, a tail, and a small chance of anything in their role.
+        # What each player likes to play: a few favourites, a tail, and now and then anything in their role. With this
+        # chance for the rest, players are off comfort about as often as the app expects and pools are as deep as real ones.
         self.taste: np.ndarray = np.zeros((len(TEAMS), 5, len(NAMES)))
         for t in range(len(TEAMS)):
             for r, role in enumerate(ROLES):
                 ids = np.array([IDX[c] for c in POOLS[role]])
                 size = int(rng.integers(6, 16))
                 own = rng.choice(ids, size, replace=False, p=self.meta[ids] / self.meta[ids].sum())
-                self.taste[t, r, ids] = 0.01
+                self.taste[t, r, ids] = 0.1
                 self.taste[t, r, own] = (np.arange(size) + 1.0) ** -0.7
         self.rows: dict[str, list[tuple]] = {k: [] for k in ("series", "games", "draft_actions", "picks", "team_games", "objectives", "snapshots")}
         self.serial = 0
@@ -141,8 +142,8 @@ class League:
             self.series(event, "Playoffs", day + timedelta(days=4), *finals, 5)
 
 
-def build(path: Path = INDEX_PATH, seed: int = 9) -> Path:
-    """Write the made-up league in the same format as the real index."""
+def build(path: Path = INDEX_PATH, seed: int = 18) -> Path:
+    """Write the made-up league in the same format as the real index. This seed's first matchup makes a good example."""
     league = League(seed)
     league.play()
     path.parent.mkdir(parents=True, exist_ok=True)

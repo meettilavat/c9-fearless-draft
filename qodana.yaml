@@ -1,0 +1,22 @@
+# PyCharm's inspections without PyCharm, for CI. The free linter reads Python only, so the web app relies on oxlint and
+# the TypeScript compiler (see .github/workflows/ci.yml).
+version: "1.0"
+linter: qodana-python-community
+profile:
+  name: qodana.recommended
+
+# Errors and warnings fail the check. Remarks on style are only listed.
+failureConditions:
+  severityThresholds:
+    critical: 0
+    high: 0
+
+# The linter's own Python is too old for `compression.zstd`, so uv installs the one we use, with everything in uv.lock.
+# numpy's type definitions take the inspections minutes per file. The last line replaces them with "could be anything".
+bootstrap: |
+  set -eu
+  export UV_PROJECT_ENVIRONMENT=/data/cache/venv UV_PYTHON_INSTALL_DIR=/data/cache/python
+  export UV_CACHE_DIR=/data/cache/uv UV_LINK_MODE=copy
+  pip install uv==0.13.5
+  uv sync --locked
+  echo 'def __getattr__(name): ...' | tee /data/cache/venv/lib/python3.*/site-packages/numpy/__init__.pyi

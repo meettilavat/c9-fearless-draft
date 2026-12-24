@@ -1,0 +1,83 @@
+/* ---- practice: one champion for one player ---- */
+.answer { display: grid; grid-template-columns: auto minmax(0, 7fr) minmax(300px, 5fr); align-items: start; gap: 24px clamp(24px, 3.4vw, 52px); }
+.fresh > section.answer { margin-top: 34px; }
+.answer > .magnet-item { justify-self: start; }
+.answer h2 { font-size: clamp(26px, 3vw, 34px); line-height: 1.12; letter-spacing: -.018em; }
+.answer .decide { margin-top: 6px; }
+.decide { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.why dl { margin: 6px 0 12px; border-top: 1px solid var(--rule); }
+.why dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--rule); }
+.why dt { text-wrap: balance; }
+.why dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---- practice: player by player ---- */
+.week > header { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 8px; }
+.week > .hint { margin-bottom: 14px; }
+.learners { border-top: 4px solid var(--ink); }
+.learners + .hint { margin-top: 14px; }
+.learners > li { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 10px 24px; padding: 18px 0; border-bottom: 1px solid var(--rule); }
+.learners > li > div > * { display: block; }
+.learners > li > div > span { line-height: 1.3; color: var(--ink-2); }
+.learners > li > div > p { margin-top: 10px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+.learners > li > div > p b { display: block; font-size: 26px; line-height: 1.1; font-weight: 800; letter-spacing: -.015em; color: var(--ink); }
+.learners [aria-live] small { display: block; margin-top: 8px; }
+.ways > li { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.1fr) 190px; align-items: center; gap: 14px; min-height: 50px; }
+.ways .what { grid-column: 2; line-height: 1.3; }
+.ways .what small { display: block; }
+.ways > li:not(:first-child) .stroke::before { background: var(--frame); }
+.ways .decide { justify-self: end; flex-wrap: nowrap; }
+.ways .decide button:not(.plain) { padding: 3px 12px; }
+.ways .decide .plain { font-weight: 400; font-size: 14px; color: var(--ink-2); text-decoration-color: var(--edge); white-space: nowrap; }
+@media screen and (max-width: 1080px) { .answer { grid-template-columns: auto minmax(0, 1fr); } .answer .why { grid-column: 2; } }
+@media screen and (max-width: 760px) {
+  .learners > li { grid-template-columns: minmax(0, 1fr); }
+  .ways > li { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 12px; padding: 7px 0; }
+  .ways .stroke { grid-row: 2; grid-column: 1 / -1; }
+  .ways .decide { flex-direction: column; align-items: end; gap: 2px; }
+}
+@media screen and (max-width: 560px) {
+  .answer { grid-template-columns: minmax(0, 1fr); }
+  .answer .why { grid-column: 1; }
+}
+
+/* ---- plan: which of their champions to take first ---- */
+.first { width: 100%; margin-top: 6px; transition: opacity .15s .12s; }
+.first:has(ol)[aria-busy='true'] { opacity: .45; }
+.first ol { display: grid; grid-template-columns: repeat(4, minmax(0, 96px)); gap: 10px 6px; margin: 8px 0 8px -10px; }
+.first button { display: grid; justify-items: center; align-content: start; gap: 3px; width: 100%; height: 100%; padding: 4px 2px 5px; border: 0; background: none; font-weight: 400; line-height: 1.25; }
+.first button:hover { background: none; }
+.first button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.first button b { margin-top: 3px; font-size: 15px; }
+.first button small { color: var(--ink); }
+/* The panel makes the right column the taller one, so the pick order moves up next to it. */
+@media (min-width: 1100px) {
+  .call:has(.first) { grid-row: span 2; }
+  .call:has(.first) + .order { grid-column: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 36px; }
+  .call:has(.first) + .order > :first-child { grid-row: span 2; }
+}
+
+@media print {
+  .surface:has(.week) { page: report; }
+  .decide, .learners button.plain, .first { display: none; }
+  .answer { grid-template-columns: auto minmax(0, 6fr) minmax(0, 5fr); gap: 4px 18px; }
+  .fresh > section.answer { margin-top: 8px; }
+  .answer h2 { font-size: 17px; }
+  .answer .magnet { --size: 46px !important; }
+  .answer .call { display: block; }
+  .answer .call > * + * { margin-top: 3px; }
+  .answer .call .big ~ p { display: block; }
+  .why dl { margin: 3px 0 4px; }
+  .why dl > div { padding: 2px 0; }
+  .week > header { margin-bottom: 4px; }
+  .week > .hint, .learners + .hint { max-width: none; font-size: 9.5px; line-height: 1.35; }
+  .week > .hint { margin-bottom: 5px; }
+  .learners { border-top-width: 2.5px; }
+  .learners > li { grid-template-columns: 134px minmax(0, 1fr); gap: 2px 14px; padding: 7px 0; break-inside: avoid; }
+  .learners small, .learners > li > div > p { font-size: 10px; }
+  .learners > li > div > p { margin-top: 4px; line-height: 1.3; }
+  .learners > li > div > p b { font-size: 17px; }
+  .ways > li { grid-template-columns: 24px minmax(0, 8fr) minmax(0, 6fr) 56px; gap: 8px; min-height: 31px; }
+  .ways .magnet { --size: 24px !important; }
+  .boxes { display: flex; gap: 5px; justify-self: end; }
+  .boxes i { width: 13px; height: 13px; border: 1.2px solid var(--ink); border-radius: 2px; }
+}

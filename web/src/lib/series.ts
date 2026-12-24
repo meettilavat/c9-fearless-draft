@@ -1,6 +1,7 @@
 /** One series being prepared or played, plus the coach's changes to line-ups and pools. Everything lives in the browser. */
 import { createContext, useContext, type Dispatch } from 'react'
 import type { ByRole, Edits, Kind, Level, Meta, PlanData, Role, Side, Strength, Team, Who } from './api'
+import { undoChanges, withChanges, type PoolChanges } from './pools.ts'
 
 export type BestOf = 1 | 3 | 5
 export interface Game {
@@ -17,11 +18,18 @@ export interface Series {
   target: Aim | null | 'best' // null: draft normally. 'best': whoever is easiest to run dry, until the coach chooses
   wants: Record<number, Record<Kind, string[]>> // game number -> champions the coach put in the plan
 }
-export interface Saved {
-  version: 2
+export interface Plan {
   series: Series
-  shelf: Record<string, Series> // other matchups, so switching opponent never loses work
   edits: Edits
+}
+export interface Work extends Plan {
+  shelf: Record<string, Series> // other matchups, so switching opponent never loses work
+}
+export interface Saved extends Work {
+  version: 2
+  mine?: Work // the coach's own work, set aside while they look at a plan someone sent
+  offer?: Plan // a plan from a link or a file, until the coach says what to do with it
+  pasted?: { changes: PoolChanges; before: Edits['pools'] } // the last paste, so it can be undone
 }
 
 export type Action =
@@ -37,12 +45,38 @@ export type Action =
   | { type: 'pool'; player: string; champion: string; level: Level | null }
   | { type: 'resetPool'; player: string }
   | { type: 'restart' }
-  | { type: 'load'; saved: Saved }
+  | { type: 'paste'; changes: PoolChanges }
+  | { type: 'pasted'; undo: boolean }
+  | { type: 'offer'; plan: Plan }
+  | { type: 'answer'; open: boolean }
+  | { type: 'mine'; keep: boolean }
+  | { type: 'stored'; saved: Saved }
 
 const freshGames = (): Game[] => Array.from({ length: 5 }, (_, i) => ({ usSide: i % 2 ? 'red' : 'blue', usFirst: null, steps: [] }))
 export const newSeries = (us: string, them: string, bestOf: BestOf = 5): Series => ({
   us, them, bestOf, games: freshGames(), target: 'best', wants: {},
 })
+
+const keyOf = (s: Series) => `${s.us} ${s.them}`
+const allOf = ({ series, shelf }: Work): Record<string, Series> => ({ ...shelf, [keyOf(series)]: series })
+
+/** Whether there is anything in it that a coach would miss. */
+const started = ({ games, wants, target }: Series) =>
+  target !== 'best' || Object.values(wants).some((w) => w.pick.length + w.ban.length) || JSON.stringify(games) !== JSON.stringify(freshGames())
+const hasWork = (w: Work) =>
+  Object.values(allOf(w)).some(started) || [...Object.values(w.edits.lineups), ...Object.values(w.edits.pools)].some((x) => Object.keys(x).length > 0)
+
+/** What the coach would lose of their own by keeping a plan someone sent. */
+export function replaced(mine: Work, now: Work) {
+  const own = allOf(mine)
+  const differ = <T extends object>(theirs: Record<string, T>, ours: Record<string, T>) =>
+    Object.keys(theirs).filter((k) => ours[k] && Object.keys(ours[k]).length && JSON.stringify(theirs[k]) !== JSON.stringify(ours[k]))
+  return {
+    plans: differ(allOf(now), own).filter((k) => started(allOf(now)[k]) && started(own[k])).map((k) => own[k]),
+    lineups: differ(now.edits.lineups, mine.edits.lineups),
+    pools: differ(now.edits.pools, mine.edits.pools),
+  }
+}
 
 export function reduce(state: Saved, a: Action): Saved {
   const { series, edits } = state
@@ -51,7 +85,7 @@ export function reduce(state: Saved, a: Action): Saved {
     withSeries({ games: series.games.map((g, i) => (i === n - 1 ? { ...g, ...change(g) } : g)) })
   switch (a.type) {
     case 'teams': {
-      const shelf = { ...state.shelf, [`${series.us} ${series.them}`]: series }
+      const shelf = { ...state.shelf, [keyOf(series)]: series }
       return { ...state, shelf, series: shelf[`${a.us} ${a.them}`] ?? newSeries(a.us, a.them, series.bestOf) }
     }
     case 'bestOf':
@@ -91,8 +125,31 @@ export function reduce(state: Saved, a: Action): Saved {
     }
     case 'restart':
       return { ...state, series: newSeries(series.us, series.them, series.bestOf) }
-    case 'load':
-      return a.saved
+    case 'paste':
+      return { ...state, edits: { ...edits, pools: withChanges(edits.pools, a.changes) }, pasted: { changes: a.changes, before: edits.pools } }
+    case 'pasted': {
+      const { pasted, ...rest } = state
+      return a.undo && pasted ? { ...rest, edits: { ...edits, pools: withChanges(edits.pools, undoChanges(pasted.changes, pasted.before, edits.pools)) } } : rest
+    }
+    case 'offer':
+      return state.mine || hasWork(state) ? { ...state, offer: a.plan } : { version: 2, ...a.plan, shelf: {} }
+    case 'answer': {
+      const { offer, ...rest } = state
+      return a.open && offer ? { version: 2, ...offer, shelf: {}, mine: state.mine ?? { series, shelf: state.shelf, edits } } : rest
+    }
+    case 'mine': {
+      const { mine } = state
+      if (!mine) return state
+      if (!a.keep) return { version: 2, ...mine }
+      const sent = Object.fromEntries(Object.entries(allOf(state)).filter(([, s]) => started(s)))
+      const { [keyOf(series)]: current = series, ...shelf } = { ...allOf(mine), ...sent }
+      return {
+        version: 2, series: current, shelf,
+        edits: { lineups: { ...mine.edits.lineups, ...edits.lineups }, pools: { ...mine.edits.pools, ...edits.pools } },
+      }
+    }
+    case 'stored':
+      return { ...a.saved, offer: state.offer }
   }
 }
 
@@ -117,12 +174,19 @@ export function playedGames(series: Series) {
   return n < 0 ? series.bestOf : n
 }
 
-export const picksOf = (meta: Meta, game: Game, who?: Who) =>
-  stepsOf(meta, game).flatMap((s, i) => (s.action === 'pick' && game.steps[i] && (!who || s.who === who) ? [game.steps[i]] : []))
+const drafted = (meta: Meta, game: Game, kind: Kind, who?: Who) =>
+  stepsOf(meta, game).flatMap((s, i) => (s.action === kind && game.steps[i] && (!who || s.who === who) ? [game.steps[i]] : []))
+
+export const picksOf = (meta: Meta, game: Game, who?: Who) => drafted(meta, game, 'pick', who)
+
+const bansOf = (meta: Meta, game: Game) => ({ us: drafted(meta, game, 'ban', 'us'), them: drafted(meta, game, 'ban', 'them') })
 
 /** Champions Fearless takes out of game `n`: everything picked before it. */
 export const lockedBefore = (meta: Meta, series: Series, n: number) =>
   series.games.slice(0, n - 1).flatMap((g) => picksOf(meta, g))
+
+/** What both teams banned in each game before game `n`. Teams often repeat a ban. */
+export const bansBefore = (meta: Meta, series: Series, n: number) => series.games.slice(0, n - 1).map((g) => bansOf(meta, g))
 
 export function planRequest(meta: Meta, series: Series, edits: Edits) {
   const n = playedGames(series)
@@ -131,7 +195,7 @@ export function planRequest(meta: Meta, series: Series, edits: Edits) {
     us: series.us,
     them: series.them,
     best_of: series.bestOf,
-    played: series.games.slice(0, n).map((g) => ({ us: picksOf(meta, g, 'us'), them: picksOf(meta, g, 'them') })),
+    played: series.games.slice(0, n).map((g) => ({ us: picksOf(meta, g, 'us'), them: picksOf(meta, g, 'them'), bans: bansOf(meta, g) })),
     wants: Object.fromEntries(Object.entries(series.wants).filter(([g, w]) => +g > n && +g <= series.bestOf && w.pick.length + w.ban.length)),
     first: next === null ? null : next ? 'us' : 'them',
     edits,
@@ -149,17 +213,30 @@ export function aimOf(series: Series, plan: PlanData): Aim | null {
 
 const KEY = 'fearless.series'
 
-export function restore(meta: Meta): Saved {
+function stored(meta: Meta): Saved | null {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (isSaved(saved, meta)) return saved
+    if (isSaved(saved, meta)) return isSaved({ version: 2, ...saved.mine }, meta) ? saved : { ...saved, mine: undefined }
   } catch {
-    /* unreadable or blocked storage: start fresh */
+    /* unreadable or blocked storage */
   }
-  return { version: 2, series: newSeries(meta.us, meta.them), shelf: {}, edits: { lineups: {}, pools: {} } }
+  return null
 }
 
-export function store(saved: Saved) {
+export const restore = (meta: Meta): Saved =>
+  stored(meta) ?? { version: 2, series: newSeries(meta.us, meta.them), shelf: {}, edits: { lineups: {}, pools: {} } }
+
+/** Links open in a new tab, so Fearless is often open twice. Both tabs show the same, or one would write over the other's work. */
+export function follow(meta: Meta, tell: (saved: Saved) => void) {
+  const listen = (e: StorageEvent) => {
+    const saved = e.key === KEY && stored(meta)
+    if (saved) tell(saved)
+  }
+  window.addEventListener('storage', listen)
+  return () => window.removeEventListener('storage', listen)
+}
+
+export function store({ offer: _offer, pasted: _pasted, ...saved }: Saved) {
   try {
     localStorage.setItem(KEY, JSON.stringify(saved))
   } catch {
@@ -167,7 +244,8 @@ export function store(saved: Saved) {
   }
 }
 
-export function isSaved(x: unknown, meta: Meta): x is Saved {
+/** Only for what this app stored itself. Files and links go through readPlan, which checks everything. */
+function isSaved(x: unknown, meta: Meta): x is Saved {
   const s = x as Saved | null
   const known = (id: string) => meta.teams.some((t) => t.id === id)
   return s?.version === 2 && known(s.series?.us) && known(s.series?.them) && s.series.games?.length === 5 && !!s.shelf && !!s.edits?.pools && !!s.edits?.lineups
@@ -175,14 +253,13 @@ export function isSaved(x: unknown, meta: Meta): x is Saved {
 
 // ---- context ----
 
-export interface AppState {
+export interface AppState extends Saved {
   meta: Meta
-  series: Series
-  edits: Edits
   us: Team
   them: Team
   dispatch: Dispatch<Action>
   editPlayer: (team: string, role: Role) => void
+  pastePools: (from?: { team: string; role: Role }) => void // from: the player it was opened for
 }
 export const AppContext = createContext<AppState | null>(null)
 

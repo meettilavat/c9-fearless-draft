@@ -194,6 +194,10 @@ class Store:
         return sorted((g for g in self.games.values() if g.valid and g.winner), key=lambda g: g.started_at)
 
     @cached_property
+    def first_date(self) -> datetime:
+        return self.valid_games[0].started_at
+
+    @cached_property
     def latest_date(self) -> datetime:
         return self.valid_games[-1].started_at
 

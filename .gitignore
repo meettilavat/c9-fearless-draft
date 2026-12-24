@@ -15,6 +15,10 @@ stl-hackathon-2026-grid-starter/
 *.duckdb
 data/
 web/node_modules/
+web/dist-demo/
 
 # Backup of the app before the December rebuild (delete when no longer needed)
 .backup/
+
+# Film, cover picture and text for the Devpost page. Made from the app, and too big for git
+submission/

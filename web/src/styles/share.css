@@ -1,0 +1,38 @@
+/* strips at the top of the page: a plan someone sent, a paste to undo */
+.strips:focus { outline: none; }
+.strips:has([data-follow]) { position: sticky; top: 8px; z-index: 20; } /* undo stays in reach further down the page */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 22px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--board); }
+.strip p { flex: 1 1 340px; }
+
+/* what happened after a click on one of the share buttons */
+.files [role='status'], .files textarea { width: 0; min-width: 100%; font-size: 14px; } /* no wider than the buttons, so they stay where they are */
+.files [role='status'] { color: var(--ink-2); }
+.files [role='status']:empty { position: absolute; }
+
+/* paste pools */
+textarea { padding: 9px 11px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--board); color: inherit; font: inherit; font-size: 15px; line-height: 1.45; resize: vertical; }
+textarea::placeholder { color: var(--ink-2); }
+.paste .player-body { gap: 24px; padding-bottom: 0; }
+.paste section > textarea { width: 100%; tab-size: 14; white-space: pre; overflow: auto; }
+.paste [role='status'] { display: grid; gap: 4px; }
+.who-is { justify-self: stretch; }
+.who-is label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); align-items: center; gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.who-is b { padding: 0 3px; background: var(--mark); }
+.who-is small { display: block; }
+.ratings { display: grid; gap: 6px; }
+.ratings .choice { flex-wrap: nowrap; }
+.ratings .choice legend { min-width: 86px; }
+.ratings .choice label > span { padding: 3px 10px; font-size: 15px; }
+.preview { justify-self: stretch; padding-top: 10px; border-top: 1px solid var(--rule); }
+.preview h4 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; margin: 0; font-size: 16px; }
+.preview h4 small { font-weight: 400; }
+.preview dl > div { display: grid; grid-template-columns: 86px minmax(0, 1fr); margin-top: 6px; }
+.preview dt { color: var(--ink-2); }
+.preview dd { display: flex; flex-wrap: wrap; gap: 3px 14px; }
+.preview dd > span { display: inline-flex; align-items: center; gap: 6px; }
+.paste footer { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 14px 0 18px; border-top: 1px solid var(--rule); background: var(--board); }
+@media (max-width: 620px) {
+  .player-body { padding-inline: 18px; }
+  .who-is label { grid-template-columns: minmax(0, 1fr); }
+}
+@media print { .strips { display: none; } }

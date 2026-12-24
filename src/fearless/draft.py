@@ -8,17 +8,20 @@ interpretable features and learned weights turn them into probabilities:
 * player   - how much the players in the open roles play it (share of pool, games);
 * target   - for bans: how much the *opponent* and the players in their open roles play it;
 * role fit - whether the champion fits a role still to fill;
+* series   - whether either team banned it earlier in this series: teams often repeat a ban;
 * Fearless - champions picked earlier in the series are locked for both teams.
 
-`train.py` learns the weights on games before the test window and `backtest.py` checks them. The features are
-numpy arrays over all champions, so the same code scores one live draft and, in `simulate.py`, thousands at once.
+`train.py` learns the weights on games before the test window and `backtest.py` checks them. Apart from the bans of
+earlier games, a champion's score only depends on the step and on which roles both teams still have to fill. There are
+32 sets of open roles, so all scores fit in small tables (`Scores`). One live draft and the thousands of drafts in
+`simulate.py` read the same ones.
 """
 from __future__ import annotations
 
 import copy
 import json
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -34,13 +37,18 @@ COMFORT_GAMES = 3  # a champion counts as comfortable once the player has this m
 
 PICK_FEATURES = ["meta_short", "meta_long", "meta_pick_short", "team_pick", "team_first_pick",
                  "player_share", "player_games", "role_fit", "opp_threat", "patch_new",
-                 "patch_presence", "slot_affinity"]
+                 "patch_presence", "slot_affinity", "series_own_ban", "series_opp_ban"]
 BAN_FEATURES = ["meta_short", "meta_long", "meta_ban_short", "team_ban", "target_team_pick",
                 "target_player_share", "target_player_games", "target_role_fit", "banned_vs_target",
-                "phase2_target_share", "own_player_share", "patch_presence", "slot_affinity"]
+                "phase2_target_share", "own_player_share", "patch_presence", "slot_affinity", "series_own_ban",
+                "series_opp_ban"]
 # Draft slots grouped into phases a champion tends to be drafted in (blind early vs counter late).
 SLOT_GROUPS = ("b1", "p1", "p2", "p3", "p4", "b2", "p5", "p6", "p7")
 SLOT_OF_STEP = [0] * 6 + [1, 2, 2, 3, 3, 4] + [5] * 4 + [6, 7, 7, 8]
+SECOND_BANS = 12  # the step at which the second ban phase starts
+# The roles a team still has to fill, as a number from 0 to 31: role r is open while OPEN_ROLES[number][r] is 1.
+OPEN_ROLES = np.array([[number >> r & 1 for r in range(5)] for number in range(32)], dtype=float)
+ALL_OPEN = 31
 
 
 def load_weights() -> dict:
@@ -69,6 +77,7 @@ class DraftState:
     actions: list[tuple[str, str, str]] = field(default_factory=list)
     fearless_locked: set[str] = field(default_factory=set)  # picked in earlier games of the series
     first: str = "blue"
+    past_bans: dict[str, dict[str, float]] = field(default_factory=dict)  # see ban_memory()
 
     @property
     def step(self) -> int:
@@ -104,6 +113,36 @@ class TeamView:
     known: np.ndarray   # (5,) False when the data has no stage games for that player in that role
 
 
+@dataclass(frozen=True)
+class Scores:
+    """How one team picks (or bans) against another: the log-odds of all n champions, in parts that add up."""
+    own_roles: np.ndarray    # (32, n) by the roles the acting team has open, with everything that never changes
+    their_roles: np.ndarray  # (2, 32, n) by the roles the other team has open, before and in the second ban phase
+    moment: np.ndarray       # (20, n) by step: is the champion drafted early or late?
+    opening: np.ndarray      # (n,) added for a team's first pick
+    own_ban: float           # added for a champion the acting team banned in the last game (see ban_memory)
+    their_ban: float         # the same for the other team's bans
+
+    def at(self, own: int | np.ndarray, theirs: int | np.ndarray, step: int, first_pick: bool) -> np.ndarray:
+        """Unnormalised log-probabilities for these open roles (numbers as in OPEN_ROLES), without the ban memory."""
+        z = self.own_roles[own] + self.their_roles[int(step >= SECOND_BANS), theirs] + self.moment[step]
+        return z + self.opening if first_pick else z
+
+
+def ban_memory(games: Iterable[Mapping[str, Iterable[str]]]) -> dict[str, dict[str, float]]:
+    """What each team banned earlier in a series: 1 for the last game, 0.5 for the ones before it.
+
+    `games` are the games played so far, oldest first, each as {team: champions it banned}.
+    """
+    memory: dict[str, dict[str, float]] = defaultdict(dict)
+    for game in games:
+        for bans in memory.values():
+            bans.update(dict.fromkeys(bans, 0.5))
+        for team, bans in game.items():
+            memory[team].update(dict.fromkeys(filter(None, bans), 1.0))
+    return dict(memory)
+
+
 class DraftModel:
     def __init__(self, store: Store, as_of: datetime | None = None, weights: dict | None = None):
         self.store = store
@@ -113,6 +152,7 @@ class DraftModel:
         self.names: dict[str, str] = {}  # display names of teams that are not in the data
         self.edited: set[str] = set()  # players whose champion pool was entered or changed by hand
         self._views: dict[str, TeamView] = {}
+        self._scores: dict[tuple[str, str, str], Scores] = {}
         self._build()
 
     # ---- statistics from past games -----------------------------------------------------------
@@ -190,6 +230,12 @@ class DraftModel:
         self.role_dist: np.ndarray = np.full((5, n), 0.2)  # P(role | champion)
         for c, counts in role_counts.items():
             self.role_dist[:, self.cidx[c]] = [(counts[r] + 0.05) / (counts.total() + 0.25) for r in ROLES]
+        # For seat(): champions take a role in turn, the one with the clearest role first.
+        order = np.argsort(-self.role_dist.max(0), kind="stable")
+        self._turn: np.ndarray = np.argsort(order)
+        best = np.where(OPEN_ROLES > 0, self.role_dist.T[order][:, None], -1).argmax(-1)
+        # (n by turn, 32) what is open once the champion has taken its best open role
+        self._left: np.ndarray = np.arange(32) & ~(1 << best)
         short_total, long_total = short_total or 1.0, long_total or 1.0
         self.presence: np.ndarray = self._vec(meta_short) / short_total  # last few weeks
         self.presence_long: np.ndarray = self._vec(meta_long) / long_total
@@ -226,7 +272,7 @@ class DraftModel:
         m.player_name = {**self.player_name, **(player_names or {})}
         m.names = {**self.names, **(team_names or {})}
         m.edited = self.edited | set(pools or {})
-        m._views = {}
+        m._views, m._scores = {}, {}
         return m
 
     def view(self, team: str) -> TeamView:
@@ -268,21 +314,19 @@ class DraftModel:
         return self.names.get(team or "") or self.store.team_name(team)
 
     # ---- roles ----------------------------------------------------------------------------------
-    def open_mask(self, picks: np.ndarray) -> np.ndarray:
-        """Which roles are still open after `picks`: (..., k) champion indices -> (..., 5) of 0/1.
+    def seat(self, seated: list[np.ndarray], champion: np.ndarray) -> np.ndarray:
+        """Add the next pick of many drafts to `seated` and return which roles are still open, as numbers into OPEN_ROLES.
 
-        The champion with the clearest role is placed first, then the next one, and so on.
+        The champion with the clearest role takes it first, then the next one, and so on. So a new pick can move the
+        ones before it, and `seated` keeps all picks so far in the order in which they take their roles.
         """
-        mask = np.ones(picks.shape[:-1] + (5,))
-        if picks.shape[-1] == 0:
-            return mask
-        dist = np.moveaxis(self.role_dist[:, picks], 0, -1)                       # (..., k, 5)
-        order = np.argsort(-dist.max(-1), axis=-1, kind="stable")
-        dist = np.take_along_axis(dist, order[..., None], axis=-2)
-        for j in range(picks.shape[-1]):
-            role = np.where(mask > 0, dist[..., j, :], -1).argmax(-1)
-            np.put_along_axis(mask, role[..., None], 0, axis=-1)
-        return mask
+        turn, open_ = self._turn[champion], ALL_OPEN
+        for i, other_turn in enumerate(seated):
+            seated[i], turn = np.minimum(other_turn, turn), np.maximum(other_turn, turn)
+        seated.append(turn)
+        for turn in seated:
+            open_ = self._left[turn, open_]
+        return open_
 
     def assign_roles(self, team: str, picks: list[str]) -> dict[str, str]:
         """Most likely role for each pick, one role each, favouring players who already play the champion."""
@@ -294,8 +338,8 @@ class DraftModel:
         return {self.champions[i]: ROLES[r] for i, r in zip(idx, best)}
 
     # ---- features -------------------------------------------------------------------------------
-    def _static(self, action: str, me: TeamView, opp: TeamView) -> dict[str, np.ndarray]:
-        """Feature columns that do not change during a draft."""
+    # One method per group, by what the columns depend on. Open roles come as (5,) or (m, 5) of 0/1 -> (n,) or (m, n).
+    def _fixed(self, action: str, me: TeamView, opp: TeamView) -> dict[str, np.ndarray]:
         meta = self._meta
         if action == "pick":
             return {k: meta[k] for k in ("meta_short", "meta_long", "meta_pick_short", "patch_new", "patch_presence")} | {
@@ -304,37 +348,49 @@ class DraftModel:
             "team_ban": np.log(me.ban + EPS), "target_team_pick": np.log(opp.pick + EPS),
             "banned_vs_target": np.log(opp.banned_vs + EPS)}
 
-    def _dynamic(self, action: str, me: TeamView, opp: TeamView, open_me: np.ndarray, open_opp: np.ndarray,
-                 step: int, first_pick: bool) -> dict[str, np.ndarray | float]:
-        """Feature columns that depend on the roles still open: (5,) or (N, 5) masks -> (n,) or (N, n)."""
+    def _by_own_roles(self, action: str, me: TeamView, open_: np.ndarray) -> dict[str, np.ndarray]:
+        share = np.log(open_ @ me.share + EPS)
+        if action == "ban":
+            return {"own_player_share": share}
+        return {"player_share": share, "player_games": np.log1p(open_ @ me.played),
+                "role_fit": np.log(open_ @ self.role_dist + EPS)}
+
+    def _by_their_roles(self, action: str, opp: TeamView, open_: np.ndarray, step: int) -> dict[str, np.ndarray]:
         if action == "pick":
-            return {
-                "team_first_pick": np.log(me.first + EPS) if first_pick else 0.0,
-                "player_share": np.log(open_me @ me.share + EPS), "player_games": np.log1p(open_me @ me.played),
-                "role_fit": np.log(open_me @ self.role_dist + EPS),
-                "opp_threat": np.log(open_opp @ opp.share + opp.pick / 5 + EPS), "slot_affinity": self._affinity[step],
-            }
-        target = np.log(open_opp @ opp.share + EPS)
-        return {
-            "target_player_share": target, "target_player_games": np.log1p(open_opp @ opp.played),
-            "target_role_fit": np.log(open_opp @ self.role_dist + EPS),
-            "phase2_target_share": target if step >= 12 else 0.0,
-            "own_player_share": np.log(open_me @ me.share + EPS), "slot_affinity": self._affinity[step],
-        }
+            return {"opp_threat": np.log(open_ @ opp.share + opp.pick / 5 + EPS)}
+        share = np.log(open_ @ opp.share + EPS)
+        return {"target_player_share": share, "target_player_games": np.log1p(open_ @ opp.played),
+                "target_role_fit": np.log(open_ @ self.role_dist + EPS), "phase2_target_share": share * (step >= SECOND_BANS)}
 
-    def scorer(self, action: str, me: TeamView, opp: TeamView) -> Callable[..., np.ndarray]:
-        """Returns f(open_me, open_opp, step, first_pick) -> unnormalised log-probabilities over all champions."""
-        w = self.weights[action]
-        base = sum(w[k] * v for k, v in self._static(action, me, opp).items())
+    def _opening(self, action: str, me: TeamView) -> dict[str, np.ndarray]:
+        return {"team_first_pick": np.log(me.first + EPS)} if action == "pick" else {}
 
-        def score(open_me: np.ndarray, open_opp: np.ndarray, step: int, first_pick: bool = False) -> np.ndarray:
-            return base + sum(w[k] * v for k, v in
-                              self._dynamic(action, me, opp, open_me, open_opp, step, first_pick).items())
-        return score
+    def scores(self, action: str, team: str, against: str) -> Scores:
+        """Features times weights for every set of open roles and every step."""
+        key = action, team, against
+        found = self._scores.get(key)
+        if found is None:
+            w, me, opp, nothing = self.weights[action], self.view(team), self.view(against), np.zeros(len(self.champions))
 
-    def _masks(self, state: DraftState, side: str) -> tuple[np.ndarray, np.ndarray]:
-        ids = [np.array([self.cidx[c] for c in state.picks(s) if c in self.cidx], dtype=int) for s in (side, other(side))]
-        return self.open_mask(ids[0]), self.open_mask(ids[1])
+            def total(columns: dict[str, np.ndarray]) -> np.ndarray:
+                return sum((w[k] * v for k, v in columns.items()), nothing)
+            if len(self._scores) > 100:
+                self._scores.clear()
+            found = self._scores[key] = Scores(
+                own_roles=total(self._fixed(action, me, opp)) + total(self._by_own_roles(action, me, OPEN_ROLES)),
+                their_roles=np.stack([total(self._by_their_roles(action, opp, OPEN_ROLES, step))
+                                      for step in (0, SECOND_BANS)]),
+                moment=w["slot_affinity"] * self._affinity, opening=total(self._opening(action, me)),
+                own_ban=w["series_own_ban"], their_ban=w["series_opp_ban"])
+        return found
+
+    def _open(self, state: DraftState, side: str) -> int:
+        """Which roles this side still has to fill, as a number into OPEN_ROLES."""
+        seated, open_ = [], ALL_OPEN
+        for c in state.picks(side):
+            if c in self.cidx:
+                open_ = self.seat(seated, np.array(self.cidx[c]))
+        return int(open_)
 
     def candidates(self, state: DraftState) -> np.ndarray:
         blocked = state.unavailable()
@@ -343,22 +399,27 @@ class DraftModel:
     def features(self, state: DraftState) -> tuple[str, list[str], np.ndarray]:
         """The full feature matrix for the next action, one row per available champion (used for training)."""
         action, side = state.next_turn()
-        me, opp = self.view(state.team_for(side)), self.view(state.team_for(other(side)))
-        mine, theirs = self._masks(state, side)
-        cols = self._static(action, me, opp) | self._dynamic(action, me, opp, mine, theirs, state.step,
-                                                             not state.picks(side))
+        team, against = state.team_for(side), state.team_for(other(side))
+        me, opp, n = self.view(team), self.view(against), len(self.champions)
+        cols = self._fixed(action, me, opp) | {"slot_affinity": self._affinity[state.step]}
+        cols |= self._by_own_roles(action, me, OPEN_ROLES[self._open(state, side)])
+        cols |= self._by_their_roles(action, opp, OPEN_ROLES[self._open(state, other(side))], state.step)
+        cols |= {k: v * (not state.picks(side)) for k, v in self._opening(action, me).items()}
+        cols |= {"series_own_ban": self._vec(state.past_bans.get(team, {})),
+                 "series_opp_ban": self._vec(state.past_bans.get(against, {}))}
         idx = self.candidates(state)
-        X = np.column_stack([np.broadcast_to(cols[k], len(self.champions))
-                             for k in (PICK_FEATURES if action == "pick" else BAN_FEATURES)])[idx]
+        X = np.column_stack([cols[k] for k in (PICK_FEATURES if action == "pick" else BAN_FEATURES)])[idx]
         return action, [self.champions[i] for i in idx], X
 
     # ---- predictions ----------------------------------------------------------------------------
     def probabilities(self, state: DraftState, action: str, side: str) -> np.ndarray:
         """P(the team on `side` would pick or ban each champion now), as an array over all champions."""
-        me, opp = self.view(state.team_for(side)), self.view(state.team_for(other(side)))
-        mine, theirs = self._masks(state, side)
-        step = min(state.step, len(DRAFT_ORDER) - 1)
-        logits = self.scorer(action, me, opp)(mine, theirs, step, not state.picks(side))
+        team, against = state.team_for(side), state.team_for(other(side))
+        scores, step = self.scores(action, team, against), min(state.step, len(DRAFT_ORDER) - 1)
+        logits = scores.at(self._open(state, side), self._open(state, other(side)), step, not state.picks(side))
+        for bans, weight in ((state.past_bans.get(team), scores.own_ban), (state.past_bans.get(against), scores.their_ban)):
+            if bans:
+                logits = logits + weight * self._vec(bans)
         logits = logits / self.weights.get("temperature", {}).get(action, 1.0)
         idx = self.candidates(state)
         out = np.zeros(len(self.champions))
@@ -391,7 +452,7 @@ class DraftModel:
         if turn and side == them_side:
             p = self.probabilities(state, action, them_side)
             owner = them_side if action == "pick" else us_side
-            out["predicted"] = [self._describe(i, owner, state, probability=p[i]) for i in np.argsort(-p)[:top]]
+            out["predicted"] = [self.describe(i, owner, state, probability=p[i]) for i in np.argsort(-p)[:top]]
             out["suggested"] = []
         else:
             value = ours + theirs if phase == "pick" else theirs - ours
@@ -399,18 +460,15 @@ class DraftModel:
             gone = state.unavailable()
             first = [self.cidx[c] for c in dict.fromkeys(planned) if c in self.cidx and c not in gone]
             order = first + [i for i in np.argsort(-value) if i not in first][:top]
-            out["suggested"] = [self._describe(i, owner, state, ours=ours[i], theirs=theirs[i]) for i in order] if turn else []
-            out["predicted"] = [self._describe(i, them_side, state, probability=theirs[i])
+            out["suggested"] = [self.describe(i, owner, state, ours=ours[i], theirs=theirs[i]) for i in order] if turn else []
+            out["predicted"] = [self.describe(i, them_side, state, probability=theirs[i])
                                 for i in np.argsort(-theirs)[:top] if theirs[i] > 0]
         return out
 
-    def _describe(self, i: int, owner_side: str, state: DraftState, **numbers: float) -> dict:
+    def describe(self, i: int, owner_side: str, state: DraftState, **numbers: float) -> dict:
         """A champion with the facts a coach would ask for: who would play it, and how it has been doing."""
         c, team = self.champions[i], state.team_for(owner_side)
-        ids = np.array([self.cidx[x] for x in state.picks(owner_side) if x in self.cidx], dtype=int)
-        open_ = self.open_mask(ids)
-        if not open_.any():
-            open_ = np.ones(5)
+        open_ = OPEN_ROLES[self._open(state, owner_side) or ALL_OPEN]
         view = self.view(team)
         fit = open_ * self.role_dist[:, i] * (0.2 + (view.games[:, i] >= COMFORT_GAMES) + view.share[:, i])
         role = ROLES[int(fit.argmax())]
@@ -439,10 +497,11 @@ def _perms(k: int) -> list[tuple[int, ...]]:
     return list(permutations(range(5), k))
 
 
-def state_from_game(g: Game, upto: int, fearless_locked: set[str] | None = None) -> DraftState:
+def state_from_game(g: Game, upto: int, fearless_locked: set[str] | None = None,
+                    past_bans: dict[str, dict[str, float]] | None = None) -> DraftState:
     """The draft of a real game after its first `upto` actions."""
     return DraftState(g.blue, g.red, [(d.action, g.side_of(d.team_id), d.champion) for d in g.draft[:upto]],
-                      set(fearless_locked or ()), g.first_side)
+                      set(fearless_locked or ()), g.first_side, past_bans or {})
 
 
 def fearless_locks_before(store: Store, g: Game) -> set[str]:
@@ -451,6 +510,14 @@ def fearless_locks_before(store: Store, g: Game) -> set[str]:
     if not series:
         return set()
     return {d.champion for prev in series.games if prev.number < g.number for d in prev.draft if d.action == "pick"}
+
+
+def bans_before(store: Store, g: Game) -> dict[str, dict[str, float]]:
+    """What both teams banned in earlier games of the same series, as ban_memory()."""
+    series = store.series.get(g.series_id)
+    earlier = [prev for prev in series.games if prev.number < g.number] if series else []
+    return ban_memory({team: [d.champion for d in prev.draft if d.action == "ban" and d.team_id == team]
+                       for team in (prev.blue, prev.red)} for prev in earlier)
 
 
 _MODEL_CACHE: dict[str, DraftModel] = {}

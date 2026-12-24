@@ -1,0 +1,5 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="API requests" type="HttpClient.HttpRequestRunConfigurationType" factoryName="HTTP Request" environment="app" path="$PROJECT_DIR$/requests/api.http" runType="Run all in file">
+    <method v="2" />
+  </configuration>
+</component>

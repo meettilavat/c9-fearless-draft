@@ -3,7 +3,7 @@ import { ROLES, useQuery, type Advice, type Champion, type DraftAdvice, type Pla
 import { pct, plural, roleName } from '../lib/format'
 import { useNewChampions } from '../lib/portraits'
 import { search } from '../lib/search'
-import { aimOf, isDone, lockedBefore, planRequest, playedGames, stepsOf, useApp } from '../lib/series'
+import { aimOf, bansBefore, isDone, lockedBefore, planRequest, playedGames, stepsOf, useApp } from '../lib/series'
 import { Choice, Fresh, Stroke } from '../parts/controls'
 import { Lanes } from '../parts/Lanes'
 import { Magnet } from '../parts/Magnet'
@@ -23,7 +23,7 @@ export function Draft() {
 
   const planned = turn?.who === 'us' ? (series.wants[n]?.[turn.action] ?? []).filter((c) => !gone.has(c)) : []
   const query = useQuery<DraftAdvice>('/api/draft', {
-    us: series.us, them: series.them, us_side: game.usSide, first_side: steps[0].side, locked, planned, edits,
+    us: series.us, them: series.them, us_side: game.usSide, first_side: steps[0].side, locked, bans_before: bansBefore(meta, series, n), planned, edits,
     actions: game.steps.slice(0, at).map((champion, i) => ({ action: steps[i].action, side: steps[i].side, champion })),
   })
   const advice = query.data
@@ -57,6 +57,7 @@ export function Draft() {
         <div className="files">
           <button type="button" disabled={!game.steps.length} onClick={() => (fixing === null ? dispatch({ type: 'undo', game: n }) : setFixing(null))}>{fixing === null ? 'Undo' : 'Keep it as it was'}</button>
           <button type="button" disabled={!game.steps.length} onClick={clear}>Clear game {n}</button>
+          <a href="#/draft/follow" data-tip="Watch a series&#10;It drafts itself from the match feed">Watch a series</a>
         </div>
       </header>
 

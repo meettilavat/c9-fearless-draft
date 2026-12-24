@@ -1,0 +1,428 @@
+{
+ "start": "2025-03-01",
+ "end": "2026-10-13",
+ "series": 475,
+ "players": 209,
+ "player_games": 7141,
+ "taken": {
+  "happened": {
+   "points": 4.7,
+   "error": 0.5,
+   "z": 10.2,
+   "n": 7141
+  },
+  "said": {
+   "points": 4.7,
+   "error": 0.1,
+   "z": 42.9,
+   "n": 7141
+  },
+  "each_champion": {
+   "points": 8.4,
+   "error": 0.9,
+   "z": 9.6,
+   "n": 7141
+  },
+  "levels": [
+   {
+    "taken": 0,
+    "n": 1916,
+    "happened": 0.316,
+    "said": 0.34
+   },
+   {
+    "taken": 1,
+    "n": 3619,
+    "happened": 0.389,
+    "said": 0.433
+   },
+   {
+    "taken": 2,
+    "n": 1251,
+    "happened": 0.516,
+    "said": 0.503
+   },
+   {
+    "taken": 3,
+    "n": 355,
+    "happened": 0.55,
+    "said": 0.566
+   }
+  ],
+  "drained": [
+   {
+    "from": 0,
+    "to": 0.1,
+    "n": 2855,
+    "said": 0.384,
+    "happened": 0.359
+   },
+   {
+    "from": 0.1,
+    "to": 0.2,
+    "n": 1996,
+    "said": 0.363,
+    "happened": 0.325
+   },
+   {
+    "from": 0.2,
+    "to": 0.3,
+    "n": 1367,
+    "said": 0.475,
+    "happened": 0.464
+   },
+   {
+    "from": 0.3,
+    "to": 0.4,
+    "n": 561,
+    "said": 0.565,
+    "happened": 0.529
+   },
+   {
+    "from": 0.4,
+    "to": 1,
+    "n": 362,
+    "said": 0.715,
+    "happened": 0.688
+   }
+  ]
+ },
+ "seasons": {
+  "2025": {
+   "happened": {
+    "points": 4.8,
+    "error": 0.5,
+    "z": 8.9,
+    "n": 5019
+   },
+   "said": {
+    "points": 4.9,
+    "error": 0.1,
+    "z": 39.8,
+    "n": 5019
+   },
+   "each_champion": {
+    "points": 9.7,
+    "error": 1.0,
+    "z": 9.5,
+    "n": 5019
+   },
+   "levels": [
+    {
+     "taken": 0,
+     "n": 1409,
+     "happened": 0.339,
+     "said": 0.369
+    },
+    {
+     "taken": 1,
+     "n": 2542,
+     "happened": 0.41,
+     "said": 0.471
+    },
+    {
+     "taken": 2,
+     "n": 831,
+     "happened": 0.569,
+     "said": 0.548
+    },
+    {
+     "taken": 3,
+     "n": 237,
+     "happened": 0.632,
+     "said": 0.613
+    }
+   ],
+   "drained": [
+    {
+     "from": 0,
+     "to": 0.1,
+     "n": 1944,
+     "said": 0.419,
+     "happened": 0.383
+    },
+    {
+     "from": 0.1,
+     "to": 0.2,
+     "n": 1335,
+     "said": 0.391,
+     "happened": 0.339
+    },
+    {
+     "from": 0.2,
+     "to": 0.3,
+     "n": 1006,
+     "said": 0.506,
+     "happened": 0.498
+    },
+    {
+     "from": 0.3,
+     "to": 0.4,
+     "n": 424,
+     "said": 0.583,
+     "happened": 0.54
+    },
+    {
+     "from": 0.4,
+     "to": 1,
+     "n": 310,
+     "said": 0.731,
+     "happened": 0.697
+    }
+   ]
+  },
+  "2026": {
+   "happened": {
+    "points": 5.4,
+    "error": 1.0,
+    "z": 5.6,
+    "n": 2122
+   },
+   "said": {
+    "points": 4.8,
+    "error": 0.2,
+    "z": 21.9,
+    "n": 2122
+   },
+   "each_champion": {
+    "points": 7.8,
+    "error": 1.7,
+    "z": 4.5,
+    "n": 2122
+   },
+   "levels": [
+    {
+     "taken": 0,
+     "n": 507,
+     "happened": 0.238,
+     "said": 0.261
+    },
+    {
+     "taken": 1,
+     "n": 1077,
+     "happened": 0.339,
+     "said": 0.341
+    },
+    {
+     "taken": 2,
+     "n": 420,
+     "happened": 0.414,
+     "said": 0.409
+    },
+    {
+     "taken": 3,
+     "n": 118,
+     "happened": 0.422,
+     "said": 0.484
+    }
+   ],
+   "drained": [
+    {
+     "from": 0,
+     "to": 0.1,
+     "n": 911,
+     "said": 0.31,
+     "happened": 0.307
+    },
+    {
+     "from": 0.1,
+     "to": 0.2,
+     "n": 661,
+     "said": 0.307,
+     "happened": 0.297
+    },
+    {
+     "from": 0.2,
+     "to": 0.3,
+     "n": 361,
+     "said": 0.389,
+     "happened": 0.368
+    },
+    {
+     "from": 0.3,
+     "to": 0.4,
+     "n": 137,
+     "said": 0.511,
+     "happened": 0.496
+    },
+    {
+     "from": 0.4,
+     "to": 1,
+     "n": 52,
+     "said": 0.619,
+     "happened": 0.635
+    }
+   ]
+  }
+ },
+ "bans": {
+  "picks": {
+   "points": 5.7,
+   "error": 0.5,
+   "z": 12.3,
+   "n": 7141
+  },
+  "bans": {
+   "points": 5.9,
+   "error": 0.4,
+   "z": 13.7,
+   "n": 7141
+  },
+  "picks_simulated": 5.7,
+  "bans_simulated": 6.2
+ },
+ "placebo": {
+  "lane_champion_of_theirs": {
+   "points": 7.0,
+   "error": 0.9,
+   "z": 8.2,
+   "n": 7141
+  },
+  "lane_champion_not_theirs": {
+   "points": -1.7,
+   "error": 1.0,
+   "z": -1.7,
+   "n": 7141
+  },
+  "taken_in_another_series": {
+   "points": -0.9,
+   "error": 0.6,
+   "z": -1.6,
+   "n": 7141
+  },
+  "later": {
+   "as_counted": {
+    "points": 5.3,
+    "error": 0.5,
+    "z": 11.1,
+    "n": 7105
+   },
+   "of_what_was_open": {
+    "points": 0.4,
+    "error": 0.3,
+    "z": 1.3,
+    "n": 7105
+   }
+  },
+  "later_simulated": {
+   "as_counted": 4.3,
+   "of_what_was_open": -0.1
+  }
+ },
+ "focus": {
+  "teams": 588,
+  "happened": 2.65,
+  "normal": 2.64,
+  "error": 0.02
+ },
+ "pool_left_and_winning": {
+  "log_odds_per_ten": 0.086,
+  "z": 0.8,
+  "games": 606
+ },
+ "calls": {
+  "plans": 954,
+  "gap": -0.006,
+  "error": 0.012,
+  "named": {
+   "off": 689,
+   "of": 1431,
+   "said": 0.488
+  },
+  "others": {
+   "off": 2381,
+   "of": 5320,
+   "said": 0.46
+  },
+  "took": 1.5,
+  "took_normal": 1.4,
+  "took_lean": 1.9,
+  "seasons": {
+   "2025": {
+    "plans": 686,
+    "gap": -0.017,
+    "error": 0.015,
+    "named": {
+     "off": 503,
+     "of": 1030,
+     "said": 0.505
+    },
+    "others": {
+     "off": 1850,
+     "of": 3823,
+     "said": 0.495
+    },
+    "took": 1.4,
+    "took_normal": 1.3,
+    "took_lean": 1.8
+   },
+   "2026": {
+    "plans": 268,
+    "gap": 0.02,
+    "error": 0.023,
+    "named": {
+     "off": 186,
+     "of": 401,
+     "said": 0.443
+    },
+    "others": {
+     "off": 531,
+     "of": 1497,
+     "said": 0.37
+    },
+    "took": 1.6,
+    "took_normal": 1.5,
+    "took_lean": 2.1
+   }
+  }
+ },
+ "gold_in_lane": {
+  "minute_10": {
+   "gold": 1,
+   "error": 8,
+   "typical_gap": 407,
+   "lanes": 7125
+  },
+  "minute_15": {
+   "gold": -2,
+   "error": 14,
+   "typical_gap": 703,
+   "lanes": 7123
+  }
+ },
+ "map_habits": {
+  "jungle_2025": {
+   "games": 1383,
+   "players": 38,
+   "average": 0.545,
+   "spread_players": 0.028,
+   "spread_games": 0.193,
+   "reliability": 0.3
+  },
+  "jungle_2026": {
+   "games": 670,
+   "players": 19,
+   "average": 0.498,
+   "spread_players": 0.027,
+   "spread_games": 0.201,
+   "reliability": 0.26
+  },
+  "support_2025": {
+   "games": 513,
+   "players": 24,
+   "average": 0.369,
+   "spread_players": 0.069,
+   "spread_games": 0.229,
+   "reliability": 0.64
+  },
+  "support_2026": {
+   "games": 230,
+   "players": 11,
+   "average": 0.088,
+   "spread_players": 0.0,
+   "spread_games": 0.129,
+   "reliability": 0.0
+  }
+ },
+ "generated": "2026-12-24T11:30:47+00:00"
+}

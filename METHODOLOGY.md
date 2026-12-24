@@ -2,7 +2,8 @@
 
 How Fearless gets its answers, how we checked them, what we tried and dropped, and where it can be wrong. Anyone with
 the data can redo the checks in section 5: `uv run fearless setup` rebuilds the index and runs them in one to two
-minutes.
+minutes. What the opponent's picks do to a player, and whether the plans would have held up, has its own command:
+`uv run fearless-evidence`, which takes a few minutes more.
 
 ## The question
 
@@ -50,12 +51,13 @@ picked in the series can't be chosen, by either team.
 | How well it fits the open roles | How well it fits the opponent's open roles |
 | How much the opponent plays it | How often the opponent picks it, how often others ban it against them, and how much our own players play it |
 | Whether it's usually drafted early or late | The same |
+| Whether either team banned it earlier in this series, and if that was in the last game | The same |
 
-That is 12 weights for picks and 13 for bans, all readable in [`weights.json`](src/fearless/weights.json).
+That is 14 weights for picks and 15 for bans, all readable in [`weights.json`](src/fearless/weights.json).
 `train.py` learned them on March to December 2025 (9,838 picks and 9,852 bans). For every match day, the facts are
 rebuilt from earlier days only.
 
-**Percentages.** Left alone, the model is too sure of itself: champions it gave 37% were taken 27% of the time. One
+**Percentages.** Left alone, the model is too sure of itself: champions it gave 39% were taken 28% of the time. One
 factor for picks and one for bans softens the percentages the app shows. It never changes the ranking.
 
 ## 3. Playing out a series
@@ -70,17 +72,45 @@ given to each team half of the time unless the coach has set it, and alternates 
 - **Lean in** on one player: champions from their comfort pool become about 2.7 times as likely for us.
 - **Go all in**: about 7.4 times as likely.
 
-The extra weight goes on our picks in every game, and on our bans only from game 3 (game 2 in a best of three). It runs
-600 series for each choice and 1,500 for drafting normally. For every game it reports how often each player ends up off
-comfort, how many comfort champions they have left, and what they most likely play, for both teams. The cost to our own
-players is on the same page.
+The extra weight goes on our picks in every game, and on our bans only from game 3 (game 2 in a best of three). Every
+choice is played out 2,000 times with the same luck, so the differences between choices are clearer than each number
+alone. For every game it reports how often each player ends up off comfort, how many comfort champions they have left,
+and what they most likely play, for both teams. The cost to our own players is on the same page. A plan for a best of five
+is about 20,000 simulated series, or two million picks and bans, and takes well under a second.
 
 A champion the coach puts in the plan is taken at the first chance about 95% of the time, as long as it's free and fits
 an open role.
 
+**What one pick is worth.** `practice.py` also answers which of the target's champions to take first. We take none of
+them in the next game, apart from one, and compare that with taking none at all. The difference is how much more often the
+target is off comfort late in the series. It is only shown when it's clearly more than the noise.
+
+**What to practice.** The same file turns the plan around. Each of our own players becomes the opponent's target in turn.
+Then the player gets one more champion, as if a coach had marked it ready, and the series is played again with the same
+luck. Trying every champion like that would take far too long, so everyone first gets everything they could learn at once,
+and we try the three they then play most late in the series. For the eight LCS teams that found champions just as good as
+trying all of them one by one.
+
 **New line-ups.** The match data ends before the 2027 transfers. `rosters_2027.json` has the LCS line-ups from public
-reports, each with its source. A player who is new to the data has no pool until someone enters one, and the app says so
-instead of guessing. The same goes for a player who changed roles.
+reports, each with its source. For ten players who changed leagues or roles, or who are new to these leagues, it also has
+the champions they played in 2025 and 2026, counted on a public statistics site. If the match data knows some of those
+games too, the larger count of the two is used. A player nobody knows anything about has no pool until someone enters one,
+and the app says so instead of guessing.
+
+**Pasted ratings** become three levels. "Main" counts as 12 stage games, "ready" as 4, and "won't play" takes the champion
+out. The dialog shows how each rating was read before anything changes, and the coach can correct it.
+
+**Following a series.** `follow.py` reads GRID's events one line at a time, makes a guess before every pick and ban, and
+plans the next game after each draft. The model knows what happened before the day of the series and the lines read so
+far, nothing else. Over 728 recorded series (1,697 games, 33,916 picks and bans) it gives the same drafts, sides, winners
+and scores as the index. Four series differ in the first pick or the order of steps: two feeds start after the first two
+bans, and two have bans recorded out of order. The median break between two games is 13 minutes, and the next plan takes
+about a second. We had no access to a live feed, so it has only been tested on recorded ones.
+
+**In the browser.** The demo without installation runs the same Python code on the visitor's own device, through Pyodide.
+We asked it and the server the same 38 questions and followed two series on both. Both series and 33 of the answers were
+the same letter for letter. In five plans, seven values differed, the numbers among them by at most 0.1. Processors round
+`exp` and `log` differently in the last digit, and that can tip one of 2,000 simulated series.
 
 ## 4. The scouting report
 
@@ -98,28 +128,29 @@ model only knows earlier games. `winners.py` covers the last part.
 
 | The real choice was | Picks: Fearless | Picks: popular | Bans: Fearless | Bans: popular |
 |---|---|---|---|---|
-| its first guess | **15.1%** | 9.7% | **17.0%** | 14.1% |
-| in its top 3 | **36.3%** | 23.0% | **39.1%** | 31.7% |
-| in its top 5 | **49.9%** | 32.4% | **53.3%** | 43.9% |
-| in its top 10 | **70.1%** | 50.5% | **72.7%** | 60.8% |
+| its first guess | **15.9%** | 9.7% | **18.0%** | 14.1% |
+| in its top 3 | **36.5%** | 23.0% | **41.8%** | 31.7% |
+| in its top 5 | **50.0%** | 32.4% | **55.5%** | 43.9% |
+| in its top 10 | **70.8%** | 50.5% | **74.4%** | 60.8% |
 
-It's ahead in both leagues (top 5 for picks: LCS 47.6% against 30.1%, LEC 52.0% against 34.5%), and equally good when
-blue picks first (49.6%) and when red does (50.1%).
+It's ahead in both leagues (top 5 for picks: LCS 47.8% against 30.1%, LEC 52.0% against 34.5%), and equally good when
+blue picks first (50.2%) and when red does (49.8%). Teams often repeat a ban, so bans are easiest to see coming in the
+second game of a series: 59.6% are in the top 5, against 52.4% in the first.
 
 The softening factor for percentages was fitted on the first half of the season and checked on the second. Champions it
-gives 36% are now taken 31% of the time, and everything below that is within four points. The app uses factors fitted on
-the whole season.
+gives 38% are now taken 31% of the time, and everything below that is within about one point. The app uses factors fitted
+on the whole season.
 
 ### Do the series forecasts hold up?
 
-We simulated 135 real series before their first game, with the line-ups that played, and compared 3,456 player-games.
+We simulated 136 real series before their first game, with the line-ups that played, and compared 3,516 player-games.
 
-| Forecast chance of being off comfort | 7% | 15% | 25% | 35% | 44% | 55% | 74% |
+| Forecast chance of being off comfort | 7% | 16% | 25% | 35% | 44% | 55% | 73% |
 |---|---|---|---|---|---|---|---|
-| How often it happened | 4% | 14% | 22% | 34% | 48% | 48% | 73% |
+| How often it happened | 4% | 14% | 21% | 35% | 48% | 45% | 74% |
 
-- By game, forecast and real rates are 32% and 30%, 35% and 35%, 38% and 38%, 39% and 36%, 47% and 49%.
-- Of the third of players it called safest, 14% ended up off comfort. Of the most exposed third, 58%.
+- By game, forecast and real rates are 32% and 29%, 35% and 34%, 38% and 39%, 39% and 35%, 47% and 45%.
+- Of the third of players it called safest, 14% ended up off comfort. Of the most exposed third, 57%.
 - The mean squared error is 0.184, against 0.222 for always saying the average of that game number.
 - The number of comfort champions a player has left is off by 0.6 on average.
 
@@ -130,9 +161,68 @@ small pools are off comfort more often anyway, so each of the 99 players is comp
 
 | Share of their usual pool gone | Under 15% | 15 to 30% | 30 to 45% | 45 to 60% | Over 60% |
 |---|---|---|---|---|---|
-| Off comfort | 29% | 32% | 39% | 46% | 57% |
+| Off comfort | 29% | 32% | 39% | 47% | 58% |
 
-Every ten points of pool gone goes with 3.6 points more games off comfort (z = 10.3).
+Every ten points of pool gone goes with 3.8 points more games off comfort (z = 10.9).
+
+### Is it the opponent's picks that do it?
+
+That table counts every champion that's gone, whoever used it. Players drain their own pools too, and a plan can only
+rely on the other half: the champions we take. `evidence.py` looks at those alone, in the 475 series since March 2025,
+for 209 players with a pool of at least three.
+
+Each player is compared with their own average again, with the game number, the size of their pool and how much of it
+their own team had used held constant. Next to it is what the app says for the same game, knowing only which champions
+were gone.
+
+| Their champions the opponent had taken | None | One | Two | Three or more |
+|---|---|---|---|---|
+| Off comfort | 32% | 39% | 52% | 55% |
+| The app said | 34% | 43% | 50% | 57% |
+
+- Every ten points of the pool the opponent takes go with 4.7 points more games off comfort (error 0.5, z = 10.2). In the
+  app's own forecasts it's 4.7 as well. In 2026, which the model never learned from, it's 5.4 (error 1.0) against 4.8.
+- Bans aimed at a player do about as much in that game: 5.9 points for every ten of the pool, against 6.2 in simulated
+  series. So both halves of leaning in on a player have about the right size.
+- If lost champions are the cause, other champions shouldn't matter. One of theirs, taken by the direct opponent, made 7.0
+  points (error 0.9). One they don't play made none (-1.7, error 1.0), and neither did champions of theirs that the
+  opponent had picked in its last series against somebody else (-0.9, error 0.6).
+- Champions of theirs that the opponent only took in later games can't have caused anything yet, but at first sight they
+  do matter (+5.3). They also do in simulated series, where nothing hidden can be going on (+4.3): a player who leaves
+  their own champions alone leaves more to be taken later. As a share of what was still open after that game, the link
+  is gone (+0.4, error 0.3, and -0.1 in simulated series).
+
+**Nobody does it on purpose yet.** In 588 cases of a team in a series, the player hit hardest lost 2.65 champions to the
+opponent's picks. Simulated drafts that aim at nobody give 2.64 (error 0.02). That leaves the idea open for whoever uses
+it first, and it's also why nobody can measure yet how much more a team gets by leaning in on one player.
+
+### Do the plan's calls hold up?
+
+A plan singles out one player, and picking one of five forecasts can flatter the one that's picked. So `evidence.py` also
+makes the plan before every best of three and five since March 2025, for both teams: 954 plans, each from the games before
+that day and the line-ups that played.
+
+| Off comfort in late games | Forecast | Real | Player-games |
+|---|---|---|---|
+| The player it would have named | 48.8% | 48.1% | 1,431 |
+| The other four | 46.0% | 44.8% | 5,320 |
+| The player it would have named, 2026 only | 44.3% | 46.4% | 401 |
+
+The first difference has an error of 1.2 points. Forecasts are compared game by game, because the average over games 3
+to 5 that the plan shows would look too high next to series that ended in three. Teams took 1.5 champions per series from
+the named player, where drafting as usual gives 1.4 and leaning in 1.9.
+
+**One pair of teams.** The app shows the same look back for any two teams, series by series (`meetings.py`). It's worked
+out on request from the local index, and nothing is stored. That makes the calls easy to judge for somebody who was there,
+but it isn't a test. Take Cloud9 against LYON in 2026, seven series. The named player was off comfort in 6 of 11 late
+games, about as many as expected, and the other four in 14 of 44. We looked for a missed chance there and found none:
+Cloud9 took 2.6 of that player's champions per series, about what leaning in gives, and still lost four of the seven.
+
+### Does a new champion help?
+
+`practice.py` compares 153 players with themselves 45 to 150 days apart, counting only champions that became comfortable
+in between and taking out the trend of each month. Each added champion went with 5.9 points fewer late games off comfort
+(z = -5.8, errors per player). This is a link in real matches, not proof of cause, and it says nothing about winning.
 
 ### Does the draft decide who wins?
 
@@ -152,11 +242,24 @@ win probability.
 - **Weights set by hand.** The first model lost to the list of popular champions on bans (25% against 28% in the top 5).
 - **Early map positions to find roles.** Lane swaps in 2025 put bot lanes in the top lane.
 - **A win probability.** See above.
+- **A bigger number for the opponent's picks.** Our first version of that check said 7.3 points instead of 4.7. Pools grow
+  as the data goes on, and in a small pool every lost champion is a big share while being off comfort is common anyway.
+  At equal pool size a third of the effect was gone.
+- **Off comfort costs gold in lane.** It doesn't show. With team strength, both players, both champions and the last pick
+  accounted for, being off comfort made a difference of -2 gold at 15 minutes (error 14), where a typical gap between two
+  opponents is 703. At 10 minutes it's +1 (error 8).
+- **The team with more champions left wins.** Not clearly. With strength, pick order and the score in the series accounted
+  for, it's in the right direction but well within chance (z = 0.8 over 606 games).
+- **Early habits on the map for the scouting report.** Junglers differ by about 3 points in how much of minutes 3 to 10
+  they spend on the top half of the map, and by 20 points from one of their own games to the next. Supports did have
+  habits in 2025, but none we could find in 2026.
 - **Advice on side or pick order as an edge.** The team picking first won 51% of games in 2026 and blue side won 54%.
   With team strength accounted for, neither is clearly different from chance in that season. The app lists which
   champions pick order changes for us and leaves the odds out of it.
 - **Aiming early bans at the target.** It made no difference in the simulations compared with starting in game 3, so
   early bans stay with that game's threats.
+- **Practising what everybody plays.** It sounds safe and helps least. In the simulations the best champion to add is
+  picked or banned in 20 to 40% of games. The most popular ones are gone or banned by the time they'd be needed.
 - **Weights from newer games.** Training on late 2025 only, or adding early 2026, moved the top 5 for the rest of 2026
   by less than a point. We kept the simple split: learn on 2025, test on 2026.
 - **Giving a new signing's habits to the team.** Swapping the departed player's share of a team's picks for the new
@@ -164,8 +267,9 @@ win probability.
 
 ## 7. Where it can be wrong
 
-- **Nobody has used the plan in a real match.** That a drained pool pushes players off comfort is measured in real
-  series. How much leaning on one player adds is a simulation, and it assumes the opponent drafts as they usually do.
+- **Nobody has used the plan in a real match.** What the opponent's picks do to a player is measured in real series. How
+  many more champions we get by leaning in on one player is a simulation, because no team does that yet, and it assumes
+  the opponent drafts as they usually do.
 - We compared several versions of the draft model on the same 439 games, so its accuracy is probably slightly
   flattering.
 - The data ends on October 13, 2026, on patch 16.17. New champions and changed ones are unknown to it.
@@ -175,4 +279,6 @@ win probability.
 - It only sees stage games in these leagues. Scrims, solo queue and other regions are missing, so a real pool can be
   wider than the one shown. Coaches can correct pools by hand.
 - LCK and LTA teams have no 2026 games in the data, so their reports describe 2025.
-- Forecasts for games 4 and 5 rest on few games: 156 and 57 player-games.
+- Forecasts for games 4 and 5 rest on few games: 166 and 67 player-games.
+- Following a series has never run on a live match. It also keeps the line-ups of game 1, and in 9 of the 556 series with
+  more than one game, a team changed a player later on.

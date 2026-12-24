@@ -12,17 +12,17 @@ be forced off them, and the champions they most likely end up on.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
 from .config import ROLES
 from .draft import DraftModel
-from .simulate import Lean, Runs, comfort_left, off_comfort, simulate
+from .simulate import Lean, Runs, off_comfort, simulate
 
 STRENGTH = {"lean": 1.0, "commit": 2.0}  # log-odds added to the target's champions
-RUNS = 600
-BASE_RUNS = 1500                         # drafting normally is what everything is compared with, so it gets more
+RUNS = 2000  # simulated series per option. The sampling error of a percentage is then about one point
 
 
 def late_games(best_of: int) -> list[int]:
@@ -52,16 +52,15 @@ def _r(x, digits: int = 3):
 
 def _board(model: DraftModel, us: str, them: str, sim: Runs, late: list[int], target: str | None) -> dict:
     """Averages over the simulated series, in the shape the app draws."""
+    runs, gone = sim.locked.shape[1], sim.locked.mean(1)  # (games, champions) how often it's gone before the game
     off = [off_comfort(model, t, sim.played[i]).mean(1) for i, t in enumerate((us, them))]
-    left = [comfort_left(model, t, sim.locked).mean(1) for t in (us, them)]
+    left = [(1 - gone) @ model.comfort(t).T for t in (us, them)]  # comfort champions each player still has
     known_us = model.view(us).known
     likely = []
     for i in (0, 1):
         likely.append([[_top(model, sim.played[i, g, :, r], 3) for r in range(5)] for g in range(sim.played.shape[1])])
-    gone_by = []
-    for t in (us, them):
-        comfort, gone = model.comfort(t), sim.locked.mean(1)
-        gone_by.append([{model.champions[c]: _r(gone[:, c], 2) for c in np.flatnonzero(comfort[r])} for r in range(5)])
+    gone_by = [[{model.champions[c]: _r(gone[:, c], 2) for c in np.flatnonzero(pool)} for pool in model.comfort(t)]
+               for t in (us, them)]
     out = {"off": [_r(x) for x in off], "left": [_r(x, 1) for x in left], "likely": likely, "gone_by": gone_by,
            "late_them": _r(off[1][late].mean(0)),
            "late_us": round(float(off[0][late][:, known_us].mean()), 3) if known_us.any() else None,
@@ -70,11 +69,9 @@ def _board(model: DraftModel, us: str, them: str, sim: Runs, late: list[int], ta
         pool = model.comfort(them)[ROLES.index(target)]
         out["take"], out["ban"] = [], []
         for g in range(sim.played.shape[1]):
-            out["take"].append([x for x in _top(model, sim.played[0, g].reshape(-1), 40, len(sim.locked[g]))
-                                if pool[model.cidx[x[0]]]][:3])
-            free = 1 - sim.locked[g].mean(0)
-            bans = [x for x in _top(model, sim.bans[0, g].reshape(-1), 40, len(sim.locked[g])) if pool[model.cidx[x[0]]]]
-            out["ban"].append([[c, p, round(float(free[model.cidx[c]]), 2)] for c, p in bans[:3]] if g in late else [])
+            out["take"].append([x for x in _top(model, sim.played[0, g].reshape(-1), 40, runs) if pool[model.cidx[x[0]]]][:3])
+            bans = [x for x in _top(model, sim.bans[0, g].reshape(-1), 40, runs) if pool[model.cidx[x[0]]]]
+            out["ban"].append([[c, p, round(1 - float(gone[g, model.cidx[c]]), 2)] for c, p in bans[:3]] if g in late else [])
     return out
 
 
@@ -111,25 +108,36 @@ def players(model: DraftModel, team: str) -> list[dict]:
     return out
 
 
+def side_by_side(work: Callable, jobs: list) -> list:
+    """Do all jobs, three at a time, or one after the other where threads can't start (the demo that runs in the browser)."""
+    try:
+        with ThreadPoolExecutor(3) as pool:
+            return list(pool.map(work, jobs))
+    except RuntimeError:
+        return [work(job) for job in jobs]
+
+
 def plan(model: DraftModel, us: str, them: str, best_of: int = 5, games_played: int = 0, gone: set[str] | None = None,
-         wants: dict[int, dict[str, list[str]]] | None = None, first: str | None = None, runs: int = RUNS) -> dict:
-    """Boards for drafting normally and for targeting each opposing player whose pool we know."""
+         wants: dict[int, dict[str, list[str]]] | None = None, first: str | None = None, runs: int | None = None,
+         past_bans: dict[str, dict[str, float]] | None = None) -> dict:
+    """Boards for drafting normally and for targeting each opposing player whose pool we know.
+
+    All options are simulated with the same luck, so the differences between them are clearer than each number alone.
+    """
+    runs = runs or RUNS
     games = list(range(games_played, best_of))
     late = [i for i, g in enumerate(games) if g in late_games(best_of)] or [len(games) - 1]
     known = model.view(them).known
-    model.view(us)  # build both views before the threads share them
     options = [(None, "lean")] + [(role, s) for r, role in enumerate(ROLES) if known[r] for s in STRENGTH]
 
-    def run(option) -> tuple[Runs, dict]:
+    def run(option) -> tuple[dict, dict | None]:
         role, strength = option
         lean = make_lean(model, them, games, best_of, role, strength, wants)
-        sim = simulate(model, us, them, len(games), runs if role else runs * BASE_RUNS // RUNS, seed=11, lean=lean,
-                       gone=gone, first=first)
-        return sim, _board(model, us, them, sim, late, role)
+        sim = simulate(model, us, them, len(games), runs, seed=11, lean=lean, gone=gone, first=first, past_bans=past_bans)
+        return _board(model, us, them, sim, late, role), None if role or first else _first_pick(model, sim)
 
-    with ThreadPoolExecutor(6) as pool:
-        results = list(pool.map(run, options))
-    boards = {f"{role}:{s}" if role else "none": b for (role, s), (_, b) in zip(options, results)}
+    results = side_by_side(run, options)
+    boards = {f"{role}:{s}" if role else "none": board for (role, s), (board, _) in zip(options, results)}
     normal = boards["none"]
     targets = []
     for r, role in enumerate(ROLES):
@@ -143,5 +151,4 @@ def plan(model: DraftModel, us: str, them: str, best_of: int = 5, games_played: 
     targets.sort(key=lambda t: -(t["lean"] - t["normal"] + 0.1 * t["lean"]))
     return {"games": [g + 1 for g in games], "late": [games[i] + 1 for i in late], "runs": runs, "best_of": best_of,
             "teams": [{"id": t, "name": model.team_name(t), "players": players(model, t)} for t in (us, them)],
-            "targets": targets, "boards": boards,
-            "first_pick": _first_pick(model, results[0][0]) if first is None else None}
+            "targets": targets, "boards": boards, "first_pick": results[0][1]}

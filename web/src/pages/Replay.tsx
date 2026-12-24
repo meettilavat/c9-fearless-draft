@@ -89,4 +89,4 @@ function Game({ game: g }: { game: ReplayGame }) {
   )
 }
 
-const ranked = (rank: number | null) => (rank === null ? 'Never seen on stage before, so not on its list' : rank === 1 ? 'The app’s first guess' : `Number ${rank} on the app’s list`)
+const ranked = (rank: number | null) => (rank === null ? 'New to the data that day, so not on its list' : rank === 1 ? 'The app’s first guess' : `Number ${rank} on the app’s list`)

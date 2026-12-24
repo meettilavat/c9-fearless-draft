@@ -1,0 +1,8 @@
+# A series told the way its match feed came in. Run "Their last five series" in api.http first: it stores the ids.
+#
+# This request has a file of its own because the HTTP Client keeps a stream open until you stop it, even after the last
+# message. So it isn't part of the run in CI. tests/test_follow.py checks what comes out of it.
+
+### A guess before every pick and ban, what happened, and after every draft the plan for the next game
+GET {{host}}/api/follow/{{series}}?us={{us}}&them={{them}}
+Accept: text/event-stream

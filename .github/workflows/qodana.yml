@@ -1,0 +1,28 @@
+name: Qodana
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  qodana:
+    name: PyCharm's inspections
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0  # to compare a pull request with main
+      - uses: JetBrains/qodana-action@v2026.3.4
+        with:
+          upload-result: true
+          env-vars-to-linter: QODANA_PYTHON_PATH
+        env:
+          QODANA_PYTHON_PATH: /data/cache/venv/bin/python  # made by bootstrap in qodana.yaml

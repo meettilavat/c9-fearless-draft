@@ -12,7 +12,7 @@ const LEVELS: [Level, string][] = [['main', 'Main'], ['ready', 'Ready'], ['off',
 
 /** Change who plays a role, and what they can play. The match data can't know about scrims, a coach does. */
 export function PlayerDialog({ team: teamId, role, onClose }: { team: string; role: Role; onClose: () => void }) {
-  const { meta, edits, dispatch } = useApp()
+  const { meta, edits, dispatch, pastePools } = useApp()
   const dialog = useRef<HTMLDialogElement>(null)
   const team = meta.teams.find((t) => t.id === teamId)!
   const player = lineupOf(meta, edits, team)[role]
@@ -65,6 +65,7 @@ export function PlayerDialog({ team: teamId, role, onClose }: { team: string; ro
               Champions with {meta.comfort_games} or more stage games count as comfort champions, and so does anything you mark as main or ready.
             </p>
             <ChampionPicker label="Add a champion" exclude={new Set(Object.keys(levels))} onPick={(champion) => dispatch({ type: 'pool', player: player.id, champion, level: 'ready' })} />
+            <button type="button" className="plain" onClick={() => { dialog.current?.close(); pastePools({ team: teamId, role }) }}>Paste a list or a spreadsheet</button>
             <ul className="levels">
               {rows.map(({ champion, games }) => (
                 <li key={champion} data-off={levels[champion] === 'off' || undefined}>

@@ -25,13 +25,12 @@ import numpy as np
 
 from . import draft as dm
 from .config import DEMO, RESULTS_PATH, ROLES
+from .planner import RUNS
 from .simulate import comfort_left, off_comfort, simulate
 from .train import fit_temperature
 from .data import get_store
 from .walk import map_days
 from .winners import study
-
-SERIES_RUNS = 300
 
 
 # ---- 1. draft actions ----------------------------------------------------------------------------
@@ -40,9 +39,9 @@ def day_actions(store, day: datetime, games: list) -> list[dict]:
     popular = np.argsort(-model.presence, kind="stable")
     rows = []
     for g in games:
-        locks = dm.fearless_locks_before(store, g)
+        locks, bans = dm.fearless_locks_before(store, g), dm.bans_before(store, g)
         for step, d in enumerate(g.draft):
-            state = dm.state_from_game(g, step, locks)
+            state = dm.state_from_game(g, step, locks, bans)
             action, names, X = model.features(state)
             if d.champion in names:
                 y = names.index(d.champion)
@@ -53,8 +52,8 @@ def day_actions(store, day: datetime, games: list) -> list[dict]:
                 y, z, rank = None, None, 999  # never seen on stage before: a miss
             blocked = state.unavailable()
             base = [model.champions[i] for i in popular if model.champions[i] not in blocked]
-            rows.append({"day": day, "league": g.league, "first": g.first_side, "action": action, "rank": rank,
-                         "base": base.index(d.champion) + 1 if d.champion in base else 999,
+            rows.append({"day": day, "league": g.league, "game": g.number, "first": g.first_side, "action": action,
+                         "rank": rank, "base": base.index(d.champion) + 1 if d.champion in base else 999,
                          "z": None if z is None else z.astype(np.float32), "y": y})
     return rows
 
@@ -97,9 +96,10 @@ def top5_pairs(rows: list[dict], heat: dict[str, float]) -> np.ndarray:
 # ---- 2. series plans -----------------------------------------------------------------------------
 def day_series(store, day: datetime, games: list) -> list[dict]:
     rows, model = [], None
-    for first in games:
-        series = [g for g in store.series[first.series_id].games if g.valid and g.complete_draft]
-        if first is not series[0] or len(series) < 2:
+    for series_id in dict.fromkeys(g.series_id for g in games):
+        series = [g for g in store.series[series_id].games if g.valid]  # all of them, also when a team missed a ban
+        first = series[0]
+        if first.started_at.date() != day.date() or len(series) < 2:
             continue
         model = model or dm.DraftModel(store, as_of=day)
         teams = (first.blue, first.red)
@@ -107,9 +107,9 @@ def day_series(store, day: datetime, games: list) -> list[dict]:
         if any(len(lu) < 5 for lu in lineups.values()):
             continue
         m = model.with_rosters(lineups)
-        sim = simulate(m, *teams, games=len(series), runs=SERIES_RUNS, seed=int(first.series_id) % 2 ** 31)
-        gone: set[str] = set()
-        for i, g in enumerate(series):
+        sim = simulate(m, *teams, games=series[-1].number, runs=RUNS, seed=int(series_id) % 2 ** 31)
+        for g in series:
+            i, gone = g.number - 1, dm.fearless_locks_before(store, g)
             for t, team in enumerate(teams):
                 comfort, view = m.comfort(team), m.view(team)
                 off = off_comfort(m, team, sim.played[t]).mean(1)[i]
@@ -120,11 +120,10 @@ def day_series(store, day: datetime, games: list) -> list[dict]:
                     if champ is None or not view.known[r]:
                         continue
                     c, usual = m.cidx.get(champ), view.share[r] * comfort[r]
-                    rows.append({"series": first.series_id, "game": i + 1, "player": lineups[team][role], "said": float(off[r]),
+                    rows.append({"series": series_id, "game": g.number, "player": lineups[team][role], "said": float(off[r]),
                                  "happened": c is None or not comfort[r, c], "left_said": float(left[r]),
                                  "left": int((comfort[r] & open_now).sum()),
                                  "gone": float((usual * ~open_now).sum() / max(usual.sum(), 1e-9))})
-            gone |= {d.champion for d in g.draft if d.action == "pick"}
     return rows
 
 
@@ -196,6 +195,7 @@ def run(since: str = "2026-01-01") -> dict:
         "actions": by(rows, lambda r: "all")["all"],
         "by_league": by(rows, lambda r: r["league"]), "by_first": by(rows, lambda r: r["first"]),
         "by_month": by(rows, lambda r: r["day"].strftime("%Y-%m")),
+        "by_game_number": by(rows, lambda r: str(r["game"]) if r["game"] < 3 else "3+"),
         "percentages": {"raw": reliability(top5_pairs(late, {"pick": 1.0, "ban": 1.0}), edges),
                         "corrected": reliability(top5_pairs(late, first_half), edges),
                         "factor_first_half": first_half, "factor": season},
@@ -214,6 +214,9 @@ def main() -> None:
         for who in ("model", "popular"):
             r = out["actions"][a][who]
             print(f"{a:<5}{who:<9} n={r['n']:<6}" + " ".join(f"top{k}={r[f'top{k}']:.1%}" for k in (1, 3, 5, 10)))
+    for number, r in out["by_game_number"].items():
+        print(f"game {number:<3}", *(f"{a}s n={r[a]['model']['n']} top5={r[a]['model']['top5']:.1%} "
+                                     f"(popular {r[a]['popular']['top5']:.1%})" for a in r))
     print("percentages, second half: raw", [(b["said"], b["happened"]) for b in shown["raw"]])
     print("                    corrected", [(b["said"], b["happened"]) for b in shown["corrected"]], shown["factor_first_half"], shown["factor"])
     print("series plans:", {k: v for k, v in series.items() if k not in ("by_game", "reliability")})

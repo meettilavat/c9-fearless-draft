@@ -27,9 +27,9 @@ def day_examples(store, day: datetime, games: list) -> list[tuple[str, np.ndarra
     model = dm.DraftModel(store, as_of=day)
     out = []
     for g in games:
-        locks = dm.fearless_locks_before(store, g)
+        locks, bans = dm.fearless_locks_before(store, g), dm.bans_before(store, g)
         for step, d in enumerate(g.draft):
-            action, names, X = model.features(dm.state_from_game(g, step, locks))
+            action, names, X = model.features(dm.state_from_game(g, step, locks, bans))
             if d.champion in names:
                 out.append((action, X.astype(np.float32), names.index(d.champion)))
     return out

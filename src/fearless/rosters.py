@@ -44,7 +44,7 @@ def with_reported_rosters(model: DraftModel, path: Path = ROSTER_PATH) -> tuple[
     """The model with this season's line-ups, and per team where the line-up comes from."""
     data = json.loads(path.read_text(encoding="utf-8"))
     ids, champs = player_index(model), {norm(c): c for c in model.champions}
-    lineups, pools, names, teams, info = {}, {}, {}, {}, {}
+    lineups, pools, names, teams, info, role_of = {}, {}, {}, {}, {}, {}
     for team, entry in data["teams"].items():
         tid = model.store.find_team(team) or slug(team)
         if tid.startswith("new:"):
@@ -54,13 +54,20 @@ def with_reported_rosters(model: DraftModel, path: Path = ROSTER_PATH) -> tuple[
             pid = ids.get(norm(player)) or slug(player)
             names.setdefault(pid, model.player_name.get(pid, player))
             lineups[tid][role] = pid
+            role_of[pid] = role
         before = set(model.lineup.get(tid, {}).values())
         info[tid] = {"season": data["season"], "status": entry["status"], "source": entry["source"],
                      "checked": data["checked"], "returning": sum(p in before for p in lineups[tid].values())}
     for player, entry in data["pools"].items():
         pid = ids.get(norm(player)) or slug(player)
-        pools[pid] = {champs[norm(c)]: PoolEntry(champs[norm(c)], n, 0, float(n))
-                      for c, n in entry["games"].items() if norm(c) in champs}
+        # Public statistics and the match data overlap but neither has every game, so take the larger count of the two.
+        seen = {} if model.role_swap(pid, role_of.get(pid, "")) else model.player_pool.get(pid, {})
+        public = {champs[norm(c)]: n for c, n in entry["games"].items() if norm(c) in champs}
+        pools[pid] = {}
+        for c in {**public, **seen}:
+            old = seen.get(c, PoolEntry(c, 0, 0, 0.0))
+            games = max(public.get(c, 0), old.games)
+            pools[pid][c] = PoolEntry(c, games, old.wins, float(games))
     return model.with_rosters(lineups, pools, names, teams), info
 
 

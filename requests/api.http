@@ -1,0 +1,202 @@
+# Every request the web app can make, in the order a coach would.
+#
+# Start "Fearless" or "Demo on made-up data" and choose the environment "app" above. Then run the whole file, or run the
+# first request and after that any other: the first one stores the ids that the others use. After that you can also
+# watch a series in follow.http.
+#
+# PyCharm keeps the answers in .idea/httpRequests, which git ignores. Real matches are licensed, so leave them there.
+
+### Teams, players, champions and the season
+GET {{host}}/api/meta
+
+> {%
+    const {us, them, teams, champions, data} = response.body;
+    client.test("Two different teams to start with", () => {
+        client.assert(teams.some((t) => t.id === us) && teams.some((t) => t.id === them) && us !== them);
+    });
+    client.test("Every champion's roles add up to one", () => {
+        const off = champions.filter((c) => Math.abs(Object.values(c.roles).reduce((a, b) => a + b) - 1) > 0.01);
+        client.assert(off.length === 0, off.map((c) => c.name).join(", "));
+    });
+    client.log(`${data.games} games${data.demo ? " of a made-up league" : ""}, ${data.from} to ${data.to}`);
+    client.global.set("us", us);
+    client.global.set("them", them);
+    client.global.set("player", teams.find((t) => t.id === them).lineup.mid.id);
+%}
+
+### A player's champions
+GET {{host}}/api/players/{{player}}
+
+> {%
+    client.test("The games on each champion add up to all their games", () => {
+        const {champions, stage_games} = response.body;
+        client.assert(champions.reduce((sum, c) => sum + c.games, 0) === stage_games);
+        client.assert(champions.every((c) => c.wins <= c.games));
+    });
+%}
+
+### Scout them on their last 20 games
+POST {{host}}/api/scout
+Content-Type: application/json
+
+{"team": "{{them}}", "last": 20}
+
+> {%
+    client.test("Five players and the last 20 games", () => {
+        client.assert(response.body.players.length === 5 && response.body.games === 20);
+    });
+%}
+
+### Plan a best of five
+POST {{host}}/api/plan
+Content-Type: application/json
+
+{"us": "{{us}}", "them": "{{them}}", "best_of": 5}
+
+> {%
+    client.test("The best target loses the most comfort when we go after them", () => {
+        const gains = response.body.targets.map((t) => t.lean - t.normal);
+        client.assert(gains.length > 0 && gains[0] > 0, `Off comfort by role, more than normally: ${gains}`);
+    });
+%}
+
+### Plan the rest after game 1, with Sivir in game 2 and them picking first
+POST {{host}}/api/plan
+Content-Type: application/json
+
+{
+  "us": "{{us}}",
+  "them": "{{them}}",
+  "best_of": 5,
+  "played": [
+    {
+      "us": ["Rumble", "Xin Zhao", "Azir", "Kai'Sa", "Rakan"],
+      "them": ["K'Sante", "Vi", "Ahri", "Jinx", "Rell"]
+    }
+  ],
+  "wants": {"2": {"pick": ["Sivir"]}},
+  "first": "them"
+}
+
+> {%
+    client.test("Nobody plays a champion that is gone", () => {
+        const gone = response.body.played.flatMap((g) => [...Object.values(g.us), ...Object.values(g.them)]);
+        const boards = Object.values(response.body.boards);
+        const taken = boards.flatMap((b) => (b.take ?? []).flat().map(([champion]) => champion));
+        client.assert(gone.length === 10 && taken.length > 0 && !taken.some((c) => gone.includes(c)));
+    });
+%}
+
+### Which of their mid laner's champions to take first in game 1
+POST {{host}}/api/worth
+Content-Type: application/json
+
+{"us": "{{us}}", "them": "{{them}}", "best_of": 5, "role": "mid"}
+
+> {%
+    client.test("The pick that takes the most from them comes first", () => {
+        const points = response.body.picks.map((p) => Math.round(p.gain * 100));
+        client.assert(points.length > 0 && points.every((p) => p <= points[0]), `${points}`);
+    });
+%}
+
+### What our own players should practice before that series
+POST {{host}}/api/practice
+Content-Type: application/json
+
+{"us": "{{us}}", "them": "{{them}}", "best_of": 5}
+
+> {%
+    client.test("Every champion it suggests keeps its player on comfort more often", () => {
+        const players = response.body.players.filter((p) => p.known);
+        client.assert(players.length > 0 && players.every((p) => p.learn.every((c) => c.off < p.now)));
+        client.assert(players.some((p) => p.learn.length > 0));
+    });
+%}
+
+### What to do next in a draft: we are red, they banned two and we banned one
+POST {{host}}/api/draft
+Content-Type: application/json
+
+{
+  "us": "{{us}}",
+  "them": "{{them}}",
+  "us_side": "red",
+  "first_side": "blue",
+  "actions": [
+    {"action": "ban", "side": "blue", "champion": "Rumble"},
+    {"action": "ban", "side": "red", "champion": "Ahri"},
+    {"action": "ban", "side": "blue", "champion": "Vi"}
+  ],
+  "locked": ["Azir", "Jinx"]
+}
+
+> {%
+    client.test("It is our ban, and what is gone isn't suggested", () => {
+        const {turn, suggested} = response.body;
+        client.assert(turn.ours && turn.action === "ban" && turn.seq === 4);
+        const gone = ["Rumble", "Ahri", "Vi", "Azir", "Jinx"];
+        client.assert(suggested.length > 0 && !suggested.some((c) => gone.includes(c.champion)));
+    });
+%}
+
+### Their last five series
+GET {{host}}/api/series?team={{them}}&limit=5
+
+> {%
+    client.test("Five series", () => client.assert(response.body.length === 5));
+    client.global.set("series", response.body[0].series_id);
+%}
+
+### One of them, step by step next to what the app expected
+GET {{host}}/api/series/{{series}}
+
+> {%
+    client.test("Every pick and ban has a rank", () => {
+        const steps = response.body.games.flatMap((g) => g.steps);
+        client.assert(steps.length === response.body.actions && response.body.top5 <= steps.length);
+    });
+%}
+
+### Every series of these two teams this season, with the plan the app would have made that morning
+GET {{host}}/api/meetings?us={{us}}&them={{them}}
+
+> {%
+    client.test("The player it names is one of the five, and each of their games has a forecast", () => {
+        const named = response.body.meetings.filter((m) => m.call);
+        const players = named.map((m) => m.players.find((p) => p.role === m.call));
+        client.assert(named.length > 0 && players.every((p) => p.games.length > 0 && p.games.every((g) => g.said >= 0 && g.said <= 1)));
+    });
+%}
+
+### How often the app was right on real matches, also when it runs on made-up ones
+GET {{host}}/api/proof
+
+> {%
+    client.test("Better than a list of popular champions", () => {
+        const {pick, ban} = response.body.actions;
+        client.assert(pick.model.top5 > pick.popular.top5 && ban.model.top5 > ban.popular.top5);
+    });
+%}
+
+### What losing champions to the other team did to players in real series
+GET {{host}}/api/evidence
+
+> {%
+    client.test("The more they lost, the more often they were off comfort", () => {
+        const real = response.body.taken.levels.map((level) => level.happened);
+        client.assert(real.length === 4 && real.every((r, i) => i === 0 || r > real[i - 1]), `${real}`);
+    });
+%}
+
+### A team can't play itself
+POST {{host}}/api/plan
+Content-Type: application/json
+
+{"us": "{{us}}", "them": "{{us}}"}
+
+> {%
+    client.test("Says what to change", () => {
+        client.assert(response.status === 400 && response.body.detail === "Pick two different teams");
+    });
+%}

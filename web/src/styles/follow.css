@@ -1,0 +1,93 @@
+.real .fresh + .hint { margin-top: 14px; }
+
+/* ---- a series that drafts itself: read from across the room, so one big line says what's going on ---- */
+.follow { margin-top: -12px; }
+.follow-bar { display: grid; gap: 4px; }
+.follow-bar > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; min-height: 36px; }
+.follow-bar h1 { font-size: 28px; font-variant-numeric: tabular-nums; }
+.follow-bar h1 + .choice label > span { padding-block: 2px; }
+.follow-bar h1 span { margin-inline: 6px; white-space: nowrap; }
+.follow-bar > div > a { margin-left: auto; font-size: 15px; line-height: 25px; }
+.follow-bar small { flex: 1 1 260px; } /* a long name wraps in here, so the controls stay where they are */
+.follow .problem { margin-block: 12px 0; }
+.follow-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.follow-controls .main { min-width: 122px; }
+.follow-controls .choice { margin-left: 14px; }
+
+.follow-now { display: grid; grid-template-columns: minmax(0, 1fr) 270px; align-items: end; gap: 8px 40px; margin: 14px 0 10px; }
+.follow-line b { display: block; height: 62px; font-size: calc(54px * var(--fit)); line-height: 62px; font-weight: 800; letter-spacing: -.022em; white-space: nowrap; }
+.follow-line span { font-size: 22px; line-height: 1.35; }
+.follow-tally { min-height: 92px; line-height: 1.35; }
+.follow-tally b { display: block; width: fit-content; font-size: 40px; line-height: 50px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; animation: tick .9s ease-in; }
+@keyframes tick { from { background: var(--mark); box-shadow: 0 0 0 4px var(--mark); } }
+.follow .lanes { grid-template-rows: auto 63px 63px; padding-bottom: 5px; }
+.follow .step[aria-current] .magnet:not([data-planned]) .face { box-shadow: 0 0 0 3px var(--board), 0 0 0 7px var(--ink); }
+.follow .step .magnet { animation: land .2s ease-out; }
+@keyframes land { from { scale: 1.5; opacity: 0; } }
+
+.follow .room { margin-top: 14px; }
+.follow-guesses { min-height: 378px; }
+.follow-guesses li { display: grid; grid-template-columns: 52px minmax(0, 1fr) 36%; align-items: center; gap: 16px; min-height: 63px; padding: 0 10px; }
+.follow-guesses b { font-size: 23px; }
+.follow-guesses small { font-size: 16px; }
+.follow .stroke { height: 34px; }
+.follow .stroke b { font-size: 23px; line-height: 34px; }
+.follow-guesses .magnet, .follow-guesses b, .follow-guesses .stroke::before { transition: .15s; }
+.follow-guesses[data-landed] li:not([data-hit]) .magnet, .follow-guesses[data-landed] li:not([data-hit]) .stroke::before { opacity: .3; }
+.follow-guesses[data-landed] li:not([data-hit]) b { color: var(--ink-2); font-weight: 500; }
+.follow-guesses li[data-hit] { border-radius: 8px; outline: 3px solid var(--ink); outline-offset: -3px; }
+
+.follow .bench h2 { display: flex; align-items: baseline; font-size: 20px; }
+.follow .bench h2 small { margin-left: auto; font-weight: 400; }
+.follow .bench li { grid-template-columns: 116px minmax(0, 1fr); min-height: 72px; padding: 6px 0; }
+.follow .pool { gap: 4px; }
+.follow .pool > span { display: flex; }
+.follow .bench b { font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+.follow .bench small { font-size: 15px; }
+.follow .bench em { font-style: normal; }
+.follow .bench em[data-final], .follow .bench li > div:first-child em { background: var(--mark); box-shadow: 0 0 0 3px var(--mark); color: var(--ink); }
+.follow [data-old] .magnet::after { animation: none; }
+
+.follow-aim { font-size: 26px; line-height: 1; }
+.follow-aim b { font-size: 46px; font-weight: 800; letter-spacing: -.02em; }
+.follow .bars { justify-self: stretch; }
+.follow .bars > div { grid-template-columns: 206px 1fr; }
+.follow-take { display: flex; align-items: center; gap: 20px; }
+.follow-take ul { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.follow-take li { display: grid; justify-items: center; gap: 2px; }
+.follow dl { display: flex; flex-wrap: wrap; gap: 6px 32px; }
+.follow dt { font-size: 14px; color: var(--ink-2); }
+.follow dd { font-size: 18px; font-weight: 700; }
+.follow-keep .hint { margin-top: 6px; }
+.follow-off { justify-self: stretch; margin-bottom: 8px; }
+.follow-off li { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 52px; border-top: 1px solid var(--rule); }
+.follow-off b { display: block; font-size: 19px; line-height: 1.25; }
+.follow-off span:nth-child(2) { display: flex; flex-wrap: wrap; gap: 6px; }
+
+@media (max-height: 940px) and (min-width: 641px) {
+  .follow-now { margin: 8px 0 4px; }
+  .follow-line b { height: 54px; font-size: calc(48px * var(--fit)); line-height: 54px; }
+  .follow-line span { font-size: 20px; }
+  .follow-tally { min-height: 84px; }
+  .follow-tally b { font-size: 36px; line-height: 42px; }
+  .follow .lanes { grid-template-rows: auto 60px 60px; }
+  .follow-guesses { min-height: 342px; }
+  .follow-guesses li { min-height: 57px; }
+  .follow .turn { gap: 8px; }
+}
+@media (min-width: 1700px) and (min-height: 850px) { .follow { zoom: 1.2; } }
+@media (max-width: 640px) {
+  .follow-bar > div { column-gap: 10px; }
+  .follow-bar > div > a { font-size: 14px; }
+  .follow-now { grid-template-columns: minmax(0, 1fr); }
+  .follow-line b { display: grid; align-content: end; height: auto; min-height: 72px; font-size: 32px; line-height: 36px; white-space: normal; text-wrap: balance; }
+  .follow-line span { display: block; min-height: 50px; font-size: 18px; }
+  .follow-tally { min-height: 48px; }
+  .follow-tally b { display: inline; font-size: 26px; line-height: 1; }
+  .follow-controls .choice { margin-left: 0; }
+  .follow-guesses li { grid-template-columns: 52px minmax(0, 1fr) 68px; gap: 12px; padding: 0 6px; }
+  .follow-guesses small { font-size: 14px; }
+  .follow .bars > div { grid-template-columns: 1fr; gap: 0; }
+  .follow-off li { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 8px; padding-block: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .follow *, .follow *::before { animation: none !important; transition: none !important; } }

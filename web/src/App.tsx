@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery, type Meta, type Role } from './lib/api'
 import { day } from './lib/format'
-import { AppContext, reduce, restore, store, useApp, type AppState, type BestOf } from './lib/series'
+import { AppContext, follow, reduce, restore, store, useApp, type AppState, type BestOf } from './lib/series'
 import { Draft } from './pages/Draft'
+import { Follow, FollowList } from './pages/Follow'
+import { Meetings } from './pages/Meetings'
 import { Plan } from './pages/Plan'
+import { Practice } from './pages/Practice'
 import { Proof } from './pages/Proof'
 import { Replay } from './pages/Replay'
 import { Scout } from './pages/Scout'
 import { Choice } from './parts/controls'
+import { PasteDialog } from './parts/PasteDialog'
 import { PlayerDialog } from './parts/PlayerDialog'
+import { Strips } from './parts/Strips'
 import { Tip } from './parts/Tip'
 
-const PAGES = [['plan', 'Plan'], ['scout', 'Scout'], ['draft', 'Draft'], ['proof', 'Proof']] as const
+const PAGES = [['plan', 'Plan'], ['scout', 'Scout'], ['practice', 'Practice'], ['draft', 'Draft'], ['proof', 'Proof']] as const
 
 const onRoute = (tell: () => void) => {
   window.addEventListener('hashchange', tell)
@@ -20,7 +25,13 @@ const onRoute = (tell: () => void) => {
 
 function useRoute(): string[] {
   const hash = useSyncExternalStore(onRoute, () => window.location.hash)
-  return hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
+  return hash.replace(/^#\/?/, '').split('/').map((part) => {
+    try {
+      return decodeURIComponent(part)
+    } catch {
+      return part // a stray % is no reason to show nothing at all
+    }
+  })
 }
 
 export function App() {
@@ -33,15 +44,18 @@ export function App() {
 function Loaded({ meta }: { meta: Meta }) {
   const [saved, dispatch] = useReducer(reduce, meta, restore)
   const [editing, setEditing] = useState<{ team: string; role: Role } | null>(null)
-  const [page = '', id] = useRoute()
+  const [pasting, setPasting] = useState<{ from?: { team: string; role: Role } } | null>(null)
+  const [page = '', id, followed] = useRoute()
   const main = useRef<HTMLElement>(null)
   useEffect(() => store(saved), [saved])
+  useEffect(() => follow(meta, (saved) => dispatch({ type: 'stored', saved })), [meta])
 
   const app = useMemo<AppState>(() => {
     const team = (tid: string) => meta.teams.find((t) => t.id === tid)!
     return {
       meta, dispatch, ...saved, us: team(saved.series.us), them: team(saved.series.them),
       editPlayer: (tid, role) => setEditing({ team: tid, role }),
+      pastePools: (from) => setPasting({ from }),
     }
   }, [meta, saved])
 
@@ -56,7 +70,7 @@ function Loaded({ meta }: { meta: Meta }) {
       main.current?.focus({ preventScroll: true })
     }
     first.current = false
-  }, [current, id])
+  }, [current, id, followed])
 
   return (
     <AppContext value={app}>
@@ -75,10 +89,12 @@ function Loaded({ meta }: { meta: Meta }) {
               : 'This is a demo. Every team, player and match in it is made up.'}
           </p>
         )}
+        <Strips link={page === 'shared' ? (id ?? '') : undefined} />
         {current === 'plan' && <Plan />}
         {current === 'scout' && <Scout />}
-        {current === 'draft' && <Draft />}
-        {current === 'proof' && (id ? <Replay key={id} id={id} /> : <Proof />)}
+        {current === 'practice' && <Practice />}
+        {current === 'draft' && (id !== 'follow' ? <Draft /> : followed ? <Follow key={`${followed} ${app.us.id} ${app.them.id}`} id={followed} /> : <FollowList />)}
+        {current === 'proof' && (id === 'meetings' ? <Meetings /> : id ? <Replay key={id} id={id} /> : <Proof />)}
       </main>
       <footer className="frame">
         <p>
@@ -93,6 +109,7 @@ function Loaded({ meta }: { meta: Meta }) {
         </p>
       </footer>
       {editing && <PlayerDialog key={editing.team + editing.role} {...editing} onClose={() => setEditing(null)} />}
+      {pasting && <PasteDialog {...pasting} onClose={() => setPasting(null)} />}
       <Tip />
     </AppContext>
   )

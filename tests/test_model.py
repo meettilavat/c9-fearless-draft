@@ -4,12 +4,13 @@ from datetime import timedelta
 import numpy as np
 import pytest
 
-from fearless import planner, winners
+from fearless import api, backtest, planner, winners
 from fearless.config import PROJECT_ROOT, ROLES
 from fearless.data import DRAFT_ORDER, Store, draft_order, get_store
-from fearless.draft import BAN_FEATURES, COMFORT_GAMES, PICK_FEATURES, DraftModel, DraftState, get_model, state_from_game
+from fearless.draft import BAN_FEATURES, COMFORT_GAMES, PICK_FEATURES, DraftModel, DraftState, ban_memory, bans_before, get_model
 from fearless.rosters import Edits, apply_edits
-from fearless.simulate import Lean, off_comfort, simulate
+from fearless.simulate import BLOCK, Lean, _luck, off_comfort, simulate
+from fearless.walk import match_days
 
 US, THEM = "t0", "t1"
 
@@ -53,17 +54,50 @@ def test_past_only(model):
     assert old.meta_games.total() == 10 * len(old.games) < model.meta_games.total()
 
 
-def test_live_scores_match_the_trained_features(model):
-    """The fast scorer used live and in simulations equals features times weights, which is what was trained."""
-    games = [g for g in get_store().valid_games if g.complete_draft][-6:]
-    for g in games:
-        for step in range(20):
-            state = state_from_game(g, step, {"Ahri"})
-            action, names, X = model.features(state)
-            z = X @ np.array([model.weights[action][k] for k in (PICK_FEATURES if action == "pick" else BAN_FEATURES)])
-            p = np.exp((z - z.max()) / model.weights["temperature"][action])
-            live = model.probabilities(state, *state.next_turn())
-            assert np.allclose(p / p.sum(), live[[model.cidx[c] for c in names]])
+def some_draft(model, rng) -> DraftState:
+    """Any draft at any step: random picks and bans, champions gone, a missed ban here and there, bans of earlier games."""
+    names, first = rng.permutation(model.champions).tolist(), ["blue", "red"][rng.integers(2)]
+    gone = {names.pop() for _ in range(10 * rng.integers(3))}
+    actions = [(action, side, "" if action == "ban" and rng.random() < 0.1 else names.pop())
+               for action, side in draft_order(first)[:rng.integers(20)]]
+    earlier = [{team: rng.permutation(model.champions)[:5].tolist() for team in (US, THEM)} for _ in range(rng.integers(3))]
+    return DraftState(US, THEM, actions, gone, first, ban_memory(earlier))
+
+
+def test_the_score_tables_match_the_trained_features(model):
+    """The tables that live drafts and simulations read equal features times weights, which is what was trained."""
+    rng = np.random.default_rng(1)
+    for _ in range(300):
+        state = some_draft(model, rng)
+        action, names, X = model.features(state)
+        z = X @ np.array([model.weights[action][k] for k in (PICK_FEATURES if action == "pick" else BAN_FEATURES)])
+        p = np.exp((z - z.max()) / model.weights["temperature"][action])
+        live = model.probabilities(state, *state.next_turn())
+        assert np.allclose(p / p.sum(), live[[model.cidx[c] for c in names]], rtol=1e-9) and live.sum() == pytest.approx(1)
+
+
+def test_bans_of_earlier_games_count(model):
+    """Full weight for the game before, half for the ones before that."""
+    assert ban_memory([{US: ["Vi", "Azir"]}, {US: ["Vi", ""], THEM: ["Jinx"]}]) == {US: {"Vi": 1, "Azir": 0.5}, THEM: {"Jinx": 1}}
+    store = get_store()
+    one, two = next(s.games[:2] for s in store.series.values() if len(s.games) > 2)
+    assert bans_before(store, one) == {}
+    assert bans_before(store, two)[one.blue] == {d.champion: 1 for d in one.draft if d.action == "ban" and d.team_id == one.blue}
+    fresh, again = (model.probabilities(DraftState(US, THEM, past_bans=past), "ban", "blue")[model.cidx["Vi"]]
+                    for past in ({}, ban_memory([{US: ["Vi"]}])))
+    assert again > 1.5 * fresh
+
+
+def test_the_app_passes_on_earlier_bans():
+    them_first = {"us": US, "them": THEM, "us_side": "red"}
+    fresh = {a["champion"]: a["probability"] for a in api.draft(api.DraftRequest(**them_first))["predicted"]}
+    champion = list(fresh)[1]
+    again = api.draft(api.DraftRequest(**them_first, bans_before=[{"us": [], "them": [champion]}]))["predicted"][0]
+    assert again["champion"] == champion and again["probability"] > 1.5 * fresh[champion]
+    picks = {"us": ["Vi", "Azir", "Jinx", "Rell", "Gnar"], "them": ["Ahri", "Rumble", "Varus", "Rakan", "Wukong"]}
+    plans = [api.series_plan(api.PlanRequest(us=US, them=THEM, best_of=3, played=[game]))["boards"]["none"]
+             for game in (picks, {**picks, "bans": {"them": [champion]}})]
+    assert plans[0]["off"] != plans[1]["off"]
 
 
 @pytest.mark.parametrize("first", ["blue", "red"])
@@ -121,6 +155,61 @@ def test_simulated_series_are_legal(model, first):
     assert first is None or sim.we_picked_first[0].all() == (first == "us")
 
 
+def draft_by_hand(model, luck, we_first, lean, gone, earlier):
+    """One series drafted the slow and obvious way: ask the model before every pick and ban, and apply the luck of this run."""
+    gone, games = set(gone), list(earlier)
+    for g in range(len(luck)):
+        first = "blue" if we_first == (g % 2 == 0) else "red"  # we are blue all series
+        state = DraftState(US, THEM, [], set(gone), first, ban_memory(games))
+        for step, (action, side) in enumerate(draft_order(first)):
+            weight = model.probabilities(state, action, side) ** model.weights["temperature"][action]
+            if lean and side == "blue":
+                weight = weight * np.exp(getattr(lean, action)[g])
+            state.actions.append((action, side, model.champions[(weight * luck[g, step]).argmax()]))
+        games.append({team: [c for a, s, c in state.actions if (a, s) == ("ban", side)]
+                      for team, side in ((US, "blue"), (THEM, "red"))})
+        roles = {**model.assign_roles(US, state.picks("blue")), **model.assign_roles(THEM, state.picks("red"))}
+        yield set(gone), games[-1][US] + games[-1][THEM], roles
+        gone |= {c for a, _, c in state.actions if a == "pick"}
+
+
+def fit(model, team, roles):
+    """How well these champions fit their roles, the way assign_roles() counts it."""
+    at = [(ROLES.index(role), model.cidx[c]) for c, role in roles.items()]
+    return sum(np.log(model.role_dist[x] + 0.01) + 0.5 * model.comfort(team)[x] for x in at)
+
+
+@pytest.mark.parametrize(("games", "leaning", "gone", "earlier"), [
+    (5, False, [], []),
+    (3, True, ["Azir", "Vi", "Jinx"], [{US: ["Yone", "Vi"], THEM: ["Varus"]}, {US: ["Yone"], THEM: ["Rakan", "Akali"]}])])
+def test_the_simulator_drafts_exactly_like_the_model(model, games, leaning, gone, earlier):
+    """Same luck, same picks, bans, roles and champions gone as asking the model one action at a time."""
+    names, runs = model.champions, 40
+    lean = Lean(*np.random.default_rng(2).normal(size=(2, games, len(names)))) if leaning else None
+    sim = simulate(model, US, THEM, games, 2 * runs, seed=8, lean=lean, gone=set(gone), past_bans=ban_memory(earlier))
+    luck = _luck(8, 0, games, runs, len(names))
+    for run in range(2 * runs):  # we pick first in the first half, and the second half meets the same luck picking second
+        for g, (locked, bans, roles) in enumerate(draft_by_hand(model, luck[:, :, run % runs], run < runs, lean, gone, earlier)):
+            assert {names[c] for c in np.flatnonzero(sim.locked[g, run])} == locked
+            assert [names[c] for c in sim.bans[:, g, run].ravel()] == bans
+            for team, played in zip((US, THEM), sim.played[:, g, run]):
+                seats = {names[c]: ROLES[r] for r, c in enumerate(played)}
+                asked = {c: roles[c] for c in seats}
+                # Two leftover champions can fit two roles equally badly. Then either way round is right.
+                assert seats == asked or fit(model, team, seats) == pytest.approx(fit(model, team, asked), abs=1e-6)
+
+
+def test_plans_with_one_seed_meet_the_same_luck(model):
+    """Fewer runs are the first of the same runs, and a change to game 2 leaves game 1 as it was."""
+    a, b = BLOCK + 10, BLOCK + 30
+    few, many, other = (simulate(model, US, THEM, 2, runs, seed=seed, first="us").played
+                        for runs, seed in ((a, 7), (b, 7), (b, 8)))
+    assert (few == many[:, :, :a]).all() and (many != other).any()
+    later = planner.make_lean(model, THEM, [0, 1], 5, wants={1: {"ban": ["Vi"]}})
+    changed = simulate(model, US, THEM, 2, b, seed=7, first="us", lean=later).played
+    assert (changed[:, 0] == many[:, 0]).all() and (changed[:, 1] != many[:, 1]).any()
+
+
 def test_taking_champions_from_a_pool_pushes_the_player_off_it(model):
     pool = model.comfort(THEM)[0] * 2.0
     lean = Lean(np.tile(pool, (5, 1)), np.tile(pool, (5, 1)))
@@ -146,6 +235,16 @@ def test_late_games(model, best_of, late):
     assert p["late"] == late and len(p["boards"]["none"]["off"][0]) == best_of
 
 
+def test_the_plan_does_not_need_threads(model, monkeypatch):
+    """The browser demo runs where no thread can start."""
+    with_threads = planner.plan(model, US, THEM, best_of=3, runs=60)
+
+    def refuse(thread):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr("threading.Thread.start", refuse)
+    assert planner.plan(model, US, THEM, best_of=3, runs=60) == with_threads
+
+
 def test_the_coachs_own_picks_end_up_in_the_plan(model):
     """Even a champion nobody plays, and without giving a second mid laner to another role."""
     mids = [c for c in model.champions if model.role_dist[2, model.cidx[c]] > 0.9]
@@ -159,6 +258,19 @@ def test_the_coachs_own_picks_end_up_in_the_plan(model):
     assert (sim.bans[0, 1] == vi).any(1).mean() > 0.6
     both = simulate(model, US, THEM, 1, 300, lean=planner.make_lean(model, THEM, [0], 5, wants={0: {"pick": [mids[0], mids[1]]}})).played[0, 0]
     assert ((both == model.cidx[mids[0]]).any(1) & (both == model.cidx[mids[1]]).any(1)).mean() < 0.1
+
+
+# ---- the checks on real series ------------------------------------------------------------------------
+def test_a_missed_ban_does_not_hide_a_game(monkeypatch):
+    """What was picked in a game is gone in the next one, also when that game's draft has only 19 actions."""
+    store = get_store()
+    monkeypatch.setattr(backtest, "RUNS", 40)
+    day, games, one = next((day, games, g) for day, games in match_days(store, store.latest_date - timedelta(days=60))
+                           for g in games if g.number == 1 and len(store.series[g.series_id].games) > 2)
+    rows = backtest.day_series(store, day, games)
+    monkeypatch.setattr(one, "draft", one.draft[1:])
+    assert not one.complete_draft and {r["game"] for r in rows if r["series"] == one.series_id} >= {1, 2, 3}
+    assert backtest.day_series(store, day, [g for g in games if g is not one]) == rows
 
 
 # ---- what the draft says about winning --------------------------------------------------------------

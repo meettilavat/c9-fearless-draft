@@ -7,17 +7,20 @@ from __future__ import annotations
 
 import json
 from collections import OrderedDict
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import datetime
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import planner, rosters, scouting
+from . import follow, meetings, planner, practice, rosters, scouting
 from .config import DEMO, PROJECT_ROOT, RESULTS_PATH, ROLES
-from .data import DRAFT_ORDER, get_store
-from .draft import COMFORT_GAMES, DraftModel, DraftState, fearless_locks_before, get_model, state_from_game
+from .data import DRAFT_ORDER, Game, Series, Store, get_store
+from .draft import (COMFORT_GAMES, DraftModel, DraftState, ban_memory, bans_before, fearless_locks_before, get_model,
+                    state_from_game)
 from .rosters import Edits
 from .simulate import off_comfort, simulate
 
@@ -94,9 +97,21 @@ def scout(req: ScoutRequest):
 
 
 # ---- series plan ------------------------------------------------------------------------------------
+class Bans(BaseModel):
+    """What each team banned in one game."""
+    us: list[str] = Field(default_factory=list)
+    them: list[str] = Field(default_factory=list)
+
+
+def memory_of(us: str, them: str, games: list[Bans]) -> dict[str, dict[str, float]]:
+    """The bans of earlier games, oldest first, as the model wants them: teams often repeat a ban."""
+    return ban_memory({us: bans.us, them: bans.them} for bans in games)
+
+
 class PlayedGame(BaseModel):
     us: list[str]  # the five champions each team picked
     them: list[str]
+    bans: Bans = Field(default_factory=Bans)
 
 
 class PlanRequest(BaseModel):
@@ -124,7 +139,8 @@ def series_plan(req: PlanRequest):
         check_teams(m, req.us, req.them)
         gone = {c for g in req.played for c in (*g.us, *g.them)}
         _PLANS[key] = planner.plan(m, req.us, req.them, req.best_of, len(req.played), gone,
-                                   {g - 1: w for g, w in req.wants.items()}, req.first)
+                                   {g - 1: w for g, w in req.wants.items()}, req.first,
+                                   past_bans=memory_of(req.us, req.them, [g.bans for g in req.played]))
         _PLANS[key]["played"] = [{who: {r: c for c, r in m.assign_roles(team, picks).items()}
                                   for who, team, picks in (("us", req.us, g.us), ("them", req.them, g.them))}
                                  for g in req.played]
@@ -132,6 +148,51 @@ def series_plan(req: PlanRequest):
             _PLANS.popitem(last=False)
     _PLANS.move_to_end(key)
     return _PLANS[key]
+
+
+# ---- practice, and what a pick is worth ----------------------------------------------------------------
+class WorthRequest(PlanRequest):
+    role: Literal["top", "jungle", "mid", "bot", "support"]  # the opposing player we go after
+    strength: Literal["lean", "commit"] = "lean"
+
+
+_ANSWERS: OrderedDict[str, dict] = OrderedDict()
+
+
+def answer(question: str, req: PlanRequest, work: Callable[[DraftModel, dict], dict]) -> dict:
+    """`work` gets the model and what earlier games mean for the next ones. It takes a moment, so the last answers are kept."""
+    if len(req.played) >= req.best_of:
+        raise HTTPException(400, "The series is over")
+    if req.us == req.them:
+        raise HTTPException(400, "Pick two different teams")
+    key = question + req.model_dump_json()
+    if key not in _ANSWERS:
+        m = model_for(req.edits)
+        check_teams(m, req.us, req.them)
+        _ANSWERS[key] = work(m, {"gone": {c for g in req.played for c in (*g.us, *g.them)},
+                                 "past_bans": memory_of(req.us, req.them, [g.bans for g in req.played])})
+        while len(_ANSWERS) > 64:
+            _ANSWERS.popitem(last=False)
+    _ANSWERS.move_to_end(key)
+    return _ANSWERS[key]
+
+
+@app.post("/api/practice")
+def what_to_practice(req: PlanRequest):
+    """Who can they run out of champions on our side, and which new champion would help most?"""
+    ruled_out = {player: {c for c, level in levels.items() if level == "off"} for player, levels in req.edits.pools.items()}
+    return answer("practice", req, lambda m, so_far: practice.report(m, req.us, req.them, req.best_of, len(req.played), first=req.first, ruled_out=ruled_out, **so_far))
+
+
+@app.post("/api/worth")
+def what_a_pick_is_worth(req: WorthRequest):
+    """Which of the target's champions to take first in the next game."""
+    def work(m: DraftModel, so_far: dict) -> dict:
+        if not m.view(req.them).known[ROLES.index(req.role)]:
+            raise HTTPException(400, "We don't know what that player can play yet")
+        return practice.worth(m, req.us, req.them, req.role, req.strength, req.best_of, len(req.played),
+                              wants={g - 1: w for g, w in req.wants.items()}, first=req.first, **so_far)
+    return answer("worth", req, work)
 
 
 # ---- live draft -------------------------------------------------------------------------------------
@@ -148,6 +209,7 @@ class DraftRequest(BaseModel):
     first_side: str = "blue"
     actions: list[Action] = Field(default_factory=list, max_length=len(DRAFT_ORDER))
     locked: list[str] = Field(default_factory=list)  # Fearless: picked in earlier games of the series
+    bans_before: list[Bans] = Field(default_factory=list, max_length=5)  # the bans of those games, oldest first
     planned: list[str] = Field(default_factory=list, max_length=20)  # what the coach wants to do with this turn
     edits: Edits = Field(default_factory=Edits)
 
@@ -157,18 +219,36 @@ def draft(req: DraftRequest):
     m = model_for(req.edits)
     check_teams(m, req.us, req.them)
     blue, red = (req.us, req.them) if req.us_side == "blue" else (req.them, req.us)
-    state = DraftState(blue, red, [(a.action, a.side, a.champion) for a in req.actions], set(req.locked), req.first_side)
+    state = DraftState(blue, red, [(a.action, a.side, a.champion) for a in req.actions], set(req.locked), req.first_side,
+                       memory_of(req.us, req.them, req.bans_before))
     gone = set(req.locked) | {a.champion for a in req.actions}
     return {**m.advise(state, req.us_side, planned=tuple(req.planned)), "pools": {"us": m.pools(req.us, gone), "them": m.pools(req.them, gone)},
             "roles": {side: m.assign_roles(state.team_for(side), state.picks(side)) for side in ("blue", "red")}}
 
 
+# ---- following a series -------------------------------------------------------------------------------
+@app.get("/api/follow/{series_id}")
+def follow_series(series_id: str, us: str | None = None, them: str | None = None, after: int = Query(0, ge=0)):
+    """A series from its match feed, as server-sent events: what the app expects before every pick and ban, what
+    happened, and after each draft the plan for the next game. `after` is the last event a page already has."""
+    s = get_store()
+    if not drafts_of(s, s.series.get(series_id)):
+        raise HTTPException(404, "Unknown series")
+    told = follow.messages(follow.source(s, series_id), s, series_id, us, them, after)
+    return StreamingResponse(follow.stream(told), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+
 # ---- proof: real series, and the backtest --------------------------------------------------------------
+def drafts_of(s: Store, sr: Series | None) -> list[Game]:
+    """The games of a series with a complete draft. None on the first day in the data, when the app had nothing to go by."""
+    return [g for g in sr.games if g.valid and g.complete_draft] if sr and s.first_date < meetings.morning(sr) else []
+
+
 @app.get("/api/series")
 def series_list(team: str | None = None, limit: int = 60):
     s, rows = get_store(), []
     for sr in sorted(s.series.values(), key=lambda x: x.scheduled, reverse=True):
-        games = [g for g in sr.games if g.valid and g.complete_draft]
+        games = drafts_of(s, sr)
         if not games or (team and team not in (games[0].blue, games[0].red)):
             continue
         a, b = sorted((games[0].blue, games[0].red), key=lambda t: t != team)
@@ -184,20 +264,19 @@ def replay(series_id: str):
     """A real series, step by step, next to what the model said knowing only earlier days."""
     s = get_store()
     sr = s.series.get(series_id)
-    games = [g for g in sr.games if g.valid and g.complete_draft] if sr else []
+    games = drafts_of(s, sr)
     if not games:
         raise HTTPException(404, "Unknown series")
-    day = datetime(sr.scheduled.year, sr.scheduled.month, sr.scheduled.day, tzinfo=timezone.utc)
     teams = (games[0].blue, games[0].red)
     lineups = {t: {p.role: p.player_id for p in games[0].picks if p.team_id == t and p.role} for t in teams}
-    m = get_model(s, day).with_rosters(lineups)
-    sim = simulate(m, *teams, games=len(games), runs=300, seed=5)
+    m = get_model(s, meetings.morning(sr)).with_rosters(lineups)
+    sim = simulate(m, *teams, games=games[-1].number, runs=planner.RUNS, seed=5)
     said = {t: off_comfort(m, t, sim.played[i]).mean(1) for i, t in enumerate(teams)}
     out = []
-    for n, g in enumerate(games):
-        locks, steps = fearless_locks_before(s, g), []
+    for g in games:
+        locks, bans, steps = fearless_locks_before(s, g), bans_before(s, g), []
         for k, d in enumerate(g.draft):
-            preds = m.predict(state_from_game(g, k, locks), top=300)
+            preds = m.predict(state_from_game(g, k, locks, bans), top=300)
             rank = next((i + 1 for i, (c, _) in enumerate(preds) if c == d.champion), None)
             steps.append({"action": d.action, "side": g.side_of(d.team_id), "champion": d.champion, "rank": rank,
                           "top": [{"champion": c, "probability": round(p, 3)} for c, p in preds[:5]]})
@@ -208,7 +287,7 @@ def replay(series_id: str):
                 e = m.player_pool.get(p.player_id, {}).get(p.champion)
                 played.append({"side": g.side_of(t), "role": p.role, "player": p.player, "champion": p.champion,
                                "games_before": e.games if e else 0, "off": not e or e.games < COMFORT_GAMES,
-                               "said": round(float(said[t][n][r]), 3) if t in said and m.view(t).known[r] else None})
+                               "said": round(float(said[t][g.number - 1][r]), 3) if t in said and m.view(t).known[r] else None})
         out.append({"number": g.number, "patch": g.patch, "blue": s.team_name(g.blue), "red": s.team_name(g.red),
                     "first_side": g.first_side, "winner": g.side_of(g.winner), "minutes": round((g.duration_s or 0) / 60),
                     "locked": sorted(locks), "steps": steps, "played": played,
@@ -224,6 +303,23 @@ def replay(series_id: str):
 def proof():
     """Results on real matches, also when the app runs on made-up data."""
     return json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+
+
+# ---- evidence from real series, and past meetings of two teams ----------------------------------------
+@app.get("/api/evidence")
+def evidence():
+    """What the other team's picks do to a player, measured on real series. Also shown when the app runs on made-up data."""
+    return json.loads(RESULTS_PATH.with_name("evidence.json").read_text(encoding="utf-8"))
+
+
+@app.get("/api/meetings")
+def past_meetings(us: str, them: str, season: int | None = None):
+    """Every series between two teams in one season, with what the plan would have said that morning."""
+    if us == them:
+        raise HTTPException(400, "Pick two different teams")
+    model = rosters.live()[0]  # it also knows the names of teams that are new to the data
+    check_teams(model, us, them)
+    return {"us": model.team_name(us), "them": model.team_name(them), **meetings.report(us, them, season)}
 
 
 # ---- static web app -----------------------------------------------------------------------------------

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "fearless": {
+      "command": "uv",
+      "args": ["run", "python", "-m", "fearless.cli", "mcp"],
+      "timeout": 300000
+    }
+  }
+}
