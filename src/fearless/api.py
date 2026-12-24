@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import follow, meetings, planner, practice, rosters, scouting
-from .config import DEMO, PROJECT_ROOT, RESULTS_PATH, ROLES
+from .config import DEMO, PROJECT_ROOT, RESULTS_PATH, ROLES, SOURCE
 from .data import DRAFT_ORDER, Game, Series, Store, get_store
 from .draft import (COMFORT_GAMES, DraftModel, DraftState, ban_memory, bans_before, fearless_locks_before, get_model,
                     state_from_game)
@@ -67,7 +67,7 @@ def meta():
             "draft_order": [{"action": a, "who": w} for a, w in DRAFT_ORDER], "comfort_games": COMFORT_GAMES,
             "season": {"games": len(season), "blue_wins": sum(g.winner == g.blue for g in season),
                        "first_wins": sum(g.side_of(g.winner) == g.first_side for g in season)},
-            "data": {"games": len(s.valid_games), "series": len(s.series), "patch": m.latest_patch, "demo": DEMO,
+            "data": {"games": len(s.valid_games), "series": len(s.series), "patch": m.latest_patch, "demo": DEMO, "source": SOURCE,
                      "from": s.valid_games[0].started_at.date().isoformat(), "to": s.latest_date.date().isoformat()}}
 
 

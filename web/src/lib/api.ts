@@ -35,7 +35,7 @@ export interface Meta {
   draft_order: { action: Kind; who: 'first' | 'second' }[]
   comfort_games: number
   season: { games: number; blue_wins: number; first_wins: number }
-  data: { games: number; series: number; patch: string; demo: boolean; from: string; to: string }
+  data: { games: number; series: number; patch: string; demo: boolean; source: 'grid' | 'public' | 'demo'; from: string; to: string }
 }
 
 export interface PoolChampion { champion: string; games: number; wins: number; gone: boolean }

@@ -169,7 +169,7 @@ def draft_by_hand(model, luck, we_first, lean, gone, earlier):
         games.append({team: [c for a, s, c in state.actions if (a, s) == ("ban", side)]
                       for team, side in ((US, "blue"), (THEM, "red"))})
         roles = {**model.assign_roles(US, state.picks("blue")), **model.assign_roles(THEM, state.picks("red"))}
-        yield set(gone), games[-1][US] + games[-1][THEM], roles
+        yield set(gone), games[-1][US] + games[-1][THEM], roles, [c for *_, c in state.actions]
         gone |= {c for a, _, c in state.actions if a == "pick"}
 
 
@@ -189,7 +189,7 @@ def test_the_simulator_drafts_exactly_like_the_model(model, games, leaning, gone
     sim = simulate(model, US, THEM, games, 2 * runs, seed=8, lean=lean, gone=set(gone), past_bans=ban_memory(earlier))
     luck = _luck(8, 0, games, runs, len(names))
     for run in range(2 * runs):  # we pick first in the first half, and the second half meets the same luck picking second
-        for g, (locked, bans, roles) in enumerate(draft_by_hand(model, luck[:, :, run % runs], run < runs, lean, gone, earlier)):
+        for g, (locked, bans, roles, _) in enumerate(draft_by_hand(model, luck[:, :, run % runs], run < runs, lean, gone, earlier)):
             assert {names[c] for c in np.flatnonzero(sim.locked[g, run])} == locked
             assert [names[c] for c in sim.bans[:, g, run].ravel()] == bans
             for team, played in zip((US, THEM), sim.played[:, g, run]):
@@ -197,6 +197,23 @@ def test_the_simulator_drafts_exactly_like_the_model(model, games, leaning, gone
                 asked = {c: roles[c] for c in seats}
                 # Two leftover champions can fit two roles equally badly. Then either way round is right.
                 assert seats == asked or fit(model, team, seats) == pytest.approx(fit(model, team, asked), abs=1e-6)
+
+
+@pytest.mark.parametrize("steps", [1, 9, 17, 20])
+def test_the_simulator_goes_on_from_a_draft_that_has_started(model, steps):
+    """Give it what one simulated run did first, and that run plays out the same way again. Every run keeps what was given."""
+    luck, gone = _luck(8, 0, 3, 40, len(model.champions)), {"Azir", "Vi"}
+    free = simulate(model, US, THEM, 3, 40, seed=8, gone=gone, first="them")
+    for run in (0, 7, 33):
+        *_, drafted = next(draft_by_hand(model, luck[:, :, run], False, None, gone, []))
+        sim = simulate(model, US, THEM, 3, 40, seed=8, gone=gone, first="them", drafted=drafted[:steps])
+        assert (sim.played[:, :, run] == free.played[:, :, run]).all() and (sim.bans[:, :, run] == free.bans[:, :, run]).all()
+        given, missed = {model.cidx[c] for c in drafted[:steps]}, simulate(model, US, THEM, 1, 40, first="them", drafted=["", *drafted[1:steps]])
+        for other in range(40):
+            assert given <= {*sim.played[:, 0, other].ravel(), *sim.bans[:, 0, other].ravel()}
+            assert len({*missed.played[:, 0, other].ravel()}) == 10
+    with pytest.raises(ValueError):
+        simulate(model, US, THEM, 3, 40, drafted=drafted[:steps])
 
 
 def test_plans_with_one_seed_meet_the_same_luck(model):

@@ -15,6 +15,7 @@ facts added almost nothing to a team-strength rating when predicting results (se
 from __future__ import annotations
 
 from collections import OrderedDict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import permutations
 from threading import Lock
@@ -57,15 +58,18 @@ class Runs:
 
 def simulate(model: DraftModel, us: str, them: str, games: int = 5, runs: int = 400, seed: int = 0,
              lean: Lean | None = None, gone: set[str] | None = None, first: str | None = None,
-             past_bans: dict[str, dict[str, float]] | None = None) -> Runs:
+             past_bans: dict[str, dict[str, float]] | None = None, drafted: Sequence[str] = ()) -> Runs:
     """Simulate `games` more games.
 
     `gone` are champions already used, `past_bans` what both teams banned in the games so far (see ban_memory), and
-    `first` fixes who picks first in the next game ("us"/"them").
+    `first` fixes who picks first in the next game ("us"/"them"). `drafted` is what has been banned and picked in the next
+    game so far, in draft order, with "" for a missed ban: every run then goes on from there. It needs `first`.
     """
+    if drafted and not first:
+        raise ValueError("A draft that has started needs to know who picks first")
     # Without `first`, half the runs start with us and half with them. Both halves meet the same luck, which saves memory.
     halves = [(runs, first == "us")] if first else [(runs - runs // 2, True), (runs // 2, False)]
-    series = _Series(model, (us, them), games, lean, gone or set(), past_bans or {})
+    series = _Series(model, (us, them), games, lean, gone or set(), past_bans or {}, drafted)
     parts = [series.play(_luck(seed, start // BLOCK, games, min(BLOCK, n - start), series.n), we_first)
              for n, we_first in halves for start in range(0, n, BLOCK)]
     return Runs(*(np.concatenate([getattr(p, name) for p in parts], axis=axis) for name, axis in
@@ -109,7 +113,9 @@ class _Series:
     """What every run of one simulation looks up. Preparing it takes a few milliseconds."""
 
     def __init__(self, model: DraftModel, teams: tuple[str, str], games: int, lean: Lean | None, gone: set[str],
-                 past_bans: dict[str, dict[str, float]]):
+                 past_bans: dict[str, dict[str, float]], drafted: Sequence[str] = ()):
+        # A missed ban counts as a ban of the champion teams use least, which changes nothing.
+        self.drafted = [model.cidx[c] if c else int(model.presence_long.argmin()) for c in drafted]
         self.model, self.games, self.n, self.lean = model, games, len(model.champions), lean
         self.there = 1 - np.isin(model.champions, list(gone)).astype(np.float32)  # (n,) 0 for champions that are gone
         self.past = np.array([[past_bans.get(t, {}).get(c, 0.0) for c in model.champions] for t in teams])  # see ban_memory
@@ -166,6 +172,8 @@ class _Series:
                     self._insist(weight, action, g, AFTER[made["pick"][0]][place[0]])
                 weight *= luck[g, step]
                 choice = weight.view(np.int32).argmax(1)  # the same order when read as whole numbers, and faster
+                if g == 0 and step < len(self.drafted):
+                    choice = np.full(runs, self.drafted[step])
                 free[row, choice] = 0
                 (picks if action == "pick" else bans)[t, g, :, k] = choice
                 made[action][t] += 1
