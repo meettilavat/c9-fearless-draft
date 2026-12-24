@@ -242,7 +242,9 @@ class Watch:
         # Our own team is "us". When we watch the next opponent play someone else, that someone gets our seat.
         self.us = us if us in teams else next(t for t in teams if t != them)
         self.them = next(t for t in teams if t != self.us)
-        day = (series.scheduled if series else opening.opened).astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        # A series can start before it was scheduled, and then the day before counts.
+        began = min([series.scheduled, *(g.started_at for g in series.games)]) if series else opening.opened
+        day = began.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         games = [g for g in series.games if g.valid and g.complete_draft] if series else []
         base = get_model(store, day)
         lineups = {t: {p.role: p.player_id for p in games[0].picks if p.team_id == t and p.role} if games
@@ -369,9 +371,7 @@ class Watch:
         p = planner.plan(self.model, self.us, self.them, self.best_of, played, gone, past_bans=self._banned(self.feed.games))
         late = [p["games"].index(n) for n in p["late"]]
         ours = p["boards"]["none"]["off"][0]
-        target = p["targets"][0] if p["targets"] else None
         return {"kind": "plan", "game": played + 1, "late": p["late"], "targets": p["targets"],
-                "take": p["boards"][f"{target['role']}:lean"]["take"][0] if target else [],
                 "ours": {row["role"]: round(sum(ours[g][r] for g in late) / len(late), 3)
                          for r, row in enumerate(p["teams"][0]["players"]) if row["known"]},
                 "seconds": round(time.perf_counter() - began, 1)}

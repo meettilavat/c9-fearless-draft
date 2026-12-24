@@ -216,6 +216,24 @@ def test_the_simulator_goes_on_from_a_draft_that_has_started(model, steps):
         simulate(model, US, THEM, 3, 40, drafted=drafted[:steps])
 
 
+def test_the_simulator_takes_the_first_of_a_list_that_is_free(model):
+    """One of the list in a game, not two, even if they fit different roles. And we don't ban what we mean to pick."""
+    def favourite(role):
+        return max(range(len(model.champions)), key=lambda i: model.presence[i] * (model.role_dist[ROLES.index(role), i] > 0.9))
+    first, second = favourite("top"), favourite("mid")
+    top, mid = model.champions[first], model.champions[second]
+
+    def play(**wants):
+        sim = simulate(model, US, THEM, 1, 600, lean=planner.make_lean(model, THEM, [0], 5, wants={0: wants}))
+        have = [(sim.played[0, 0] == i).any(1) for i in (first, second)]
+        gone = [((sim.played[1, 0] == i) | (sim.bans[1, 0] == i)).any(1) for i in (first, second)]
+        return have, gone, sim.bans[0, 0]
+    (a, b), (a_gone, b_gone), bans = play(theirs=[top], **{"else": [mid]})
+    assert a[~a_gone].mean() > 0.9 and b[a_gone & ~b_gone].mean() > 0.8 and not (bans == first).any()
+    (both, also), *_ = play(pick=[top, mid])
+    assert (both & also).mean() > (a & b).mean() + 0.4
+
+
 def test_plans_with_one_seed_meet_the_same_luck(model):
     """Fewer runs are the first of the same runs, and a change to game 2 leaves game 1 as it was."""
     a, b = BLOCK + 10, BLOCK + 30
@@ -241,9 +259,41 @@ def test_plan_covers_the_rest_of_the_series(model):
     gain = [t["lean"] - t["normal"] + 0.1 * t["lean"] for t in p["targets"]]
     assert gain == sorted(gain, reverse=True)
     for t in p["targets"]:
-        board = p["boards"][f"{t['role']}:lean"]
+        board, order = p["boards"][f"{t['role']}:lean"], [c["champion"] for c in t["order"]]
         pool = {c["champion"] for c in p["teams"][1]["players"][ROLES.index(t["role"])]["champions"]}
-        assert np.shape(board["off"]) == (2, 3, 5) and {c for row in board["take"] for c, _ in row} <= pool - {"Ahri"}
+        assert np.shape(board["off"]) == (2, 3, 5) and set(order) <= pool - {"Ahri"}
+        assert [c for row in board["take"] for c, _ in row] == order[:3], "one per game, none twice"
+        for g, bans in enumerate(board["ban"]):
+            assert bans and not {c for c, _ in bans} & set(order[:g + 1]), "no ban for a champion we take ourselves"
+
+
+def test_one_of_their_champions_per_game():
+    order = [{"champion": c} for c in "ABCDE"]
+    plan = planner.one_per_game(order, [1, 2, 3, 4], {1: {"pick": ["X"], "ban": ["A"]}, 3: {"pick": ["C", "Y"], "ban": []}})
+    assert [plan[g]["theirs"] for g in plan] == [["B"], ["A"], ["C"], ["D"]], "around what the coach has planned"
+    assert [plan[g]["pick"] for g in plan] == [["X"], [], ["Y"], []] and plan[1]["ban"] == ["A"]
+    assert [plan[g]["else"] for g in plan] == [["D", "E"], ["B", "D", "E"], ["D", "E", "A", "B"], ["E", "A", "B"]]
+    assert planner.one_per_game([], [0], {}) == {0: {"pick": [], "theirs": [], "ban": [], "else": []}}
+
+
+def test_we_take_what_they_fall_back_on_late_and_can_play_ourselves(model):
+    p = planner.plan(model, US, THEM, runs=400)
+    for t in p["targets"]:
+        order = [(not c["comfort"], -c["late"]) for c in t["order"]]
+        assert order == sorted(order) and all(c["can"] and c["comfort"] is (c["stage_games"] >= COMFORT_GAMES) for c in t["order"])
+    ready = Edits(lineups={US: {"top": "new:Somebody"}})
+    unsure = planner.plan(apply_edits(model, ready), US, THEM, runs=40)["targets"]
+    theirs = next(t for t in unsure if t["role"] == "top")["order"]
+    assert {c["can"] for c in theirs if c["player"] == "Somebody"} == {None}, "we only say we don't know when we don't"
+
+
+def test_going_down_the_list_beats_leaning_in_alone(model):
+    p, late = planner.plan(model, US, THEM, runs=1000), [2, 3, 4]
+    gain = []
+    for t in p["targets"]:
+        alone = simulate(model, US, THEM, 5, 1000, seed=11, lean=planner.make_lean(model, THEM, list(range(5)), 5, t["role"]))
+        gain.append(t["lean"] - off_comfort(model, THEM, alone.played[1])[late][..., ROLES.index(t["role"])].mean())
+    assert np.mean(gain) > 0.03 and max(t["cost"]["lean"] for t in p["targets"]) < 0.03
 
 
 @pytest.mark.parametrize(("best_of", "late"), [(1, [1]), (3, [2, 3]), (5, [3, 4, 5])])
