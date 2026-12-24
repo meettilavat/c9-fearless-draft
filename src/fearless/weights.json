@@ -1,0 +1,43 @@
+{
+  "trained_on": {
+    "start": "2025-03-01",
+    "end": "2026-01-01",
+    "examples": {
+      "pick": 9838,
+      "ban": 9852
+    }
+  },
+  "pick": {
+    "meta_short": 1.6769,
+    "meta_long": -0.6521,
+    "meta_pick_short": -0.105,
+    "team_pick": 0.0902,
+    "team_first_pick": 0.1864,
+    "player_share": 0.0151,
+    "player_games": 0.3371,
+    "role_fit": 0.5854,
+    "opp_threat": -0.0329,
+    "patch_new": -0.5719,
+    "patch_presence": 0.1406,
+    "slot_affinity": 0.7524
+  },
+  "ban": {
+    "meta_short": 2.091,
+    "meta_long": -1.5014,
+    "meta_ban_short": 0.0377,
+    "team_ban": 0.1471,
+    "target_team_pick": 0.1497,
+    "target_player_share": 0.0737,
+    "target_player_games": 0.361,
+    "target_role_fit": 0.5492,
+    "banned_vs_target": 0.1626,
+    "phase2_target_share": -0.1164,
+    "own_player_share": -0.0812,
+    "patch_presence": 0.0926,
+    "slot_affinity": 0.7772
+  },
+  "temperature": {
+    "pick": 1.2,
+    "ban": 1.15
+  }
+}

@@ -1,0 +1,20 @@
+.env
+.venv/
+__pycache__/
+node_modules/
+/dist/
+data/raw/
+.idea/workspace.xml
+
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+data/
+web/node_modules/
+
+# Backup of the app before the December rebuild (delete when no longer needed)
+.backup/

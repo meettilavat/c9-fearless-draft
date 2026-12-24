@@ -1,0 +1,55 @@
+{
+  "season": "LCS 2027",
+  "checked": "2026-12-24",
+  "about": "Typed in from public reports, not GRID data. The match data ends in October 2026, before these moves. Anything here can be changed in the app.",
+  "teams": {
+    "Cloud9 Kia": {
+      "status": "announced",
+      "source": "https://www.invenglobal.com/articles/29341/yeon-joins-cloud9-with-corejj-and-frog-for-2027-lcs-season",
+      "lineup": {"top": "Frog", "jungle": "Blaber", "mid": "Loki", "bot": "Yeon", "support": "CoreJJ"}
+    },
+    "LYON": {
+      "status": "announced",
+      "source": "https://www.strafe.com/news/read/lyon-signs-impact-as-support-for-the-2027-lcs-season/",
+      "lineup": {"top": "Naak Nako", "jungle": "Inspired", "mid": "Saint", "bot": "Berserker", "support": "Impact"}
+    },
+    "Shopify Rebellion": {
+      "status": "announced",
+      "source": "https://www.strafe.com/news/read/shopify-rebellion-unveils-entirely-new-roster-for-lcs-2027/",
+      "lineup": {"top": "Clear", "jungle": "Gryffinn", "mid": "Quad", "bot": "Massu", "support": "Vulcan"}
+    },
+    "Disguised": {
+      "status": "announced",
+      "source": "https://www.strafe.com/news/read/disguised-signs-contractz-and-three-rookies-for-the-2027-lcs-season/",
+      "lineup": {"top": "Srtty", "jungle": "Contractz", "mid": "PhyMini", "bot": "Yakkey", "support": "Mixtsure"}
+    },
+    "Team Liquid Alienware": {
+      "status": "reported",
+      "source": "https://www.sheepesports.com/us/articles/team-liquid-completed-roster-for-lcs-2027/en",
+      "lineup": {"top": "Morgan", "jungle": "Josedeodo", "mid": "Quid", "bot": "FBI", "support": "Ackerman"}
+    },
+    "FlyQuest": {
+      "status": "reported",
+      "source": "https://www.sheepesports.com/us/articles/flyquest-s-completed-2027-lcs-roster/en",
+      "lineup": {"top": "Zamudo", "jungle": "Yukino", "mid": "Hwichan", "bot": "Tactical", "support": "Cryogen"}
+    },
+    "Sentinels": {
+      "status": "reported",
+      "source": "https://www.sheepesports.com/us/articles/sentinels-completed-roster-for-lcs-2027/en",
+      "lineup": {"top": "Horder", "jungle": "HamBak", "mid": "DARKWINGS", "bot": "Rahel", "support": "Huhi"}
+    },
+    "OpTic Gaming": {
+      "status": "reported",
+      "source": "https://www.sheepesports.com/us/articles/optic-completed-roster-for-lcs-2027/en",
+      "lineup": {"top": "Dhokla", "jungle": "KryRa", "mid": "Toasty", "bot": "Zven", "support": "Isles"}
+    }
+  },
+  "pools": {
+    "Frog": {
+      "source": "https://gol.gg/players/player-stats/5203/season-ALL/split-ALL/tournament-ALL/champion-ALL/",
+      "about": "Stage games in 2025 and 2026 (LCK and LCK CL), champions with 3 or more",
+      "games": {"Jayce": 25, "Ambessa": 24, "Gnar": 24, "Rumble": 22, "Renekton": 19, "Jax": 18, "K'Sante": 14, "Sion": 14,
+                "Yorick": 14, "Aatrox": 8, "Galio": 6, "Gwen": 6, "Olaf": 6, "Aurora": 4, "Kennen": 4, "Gragas": 3}
+    }
+  }
+}

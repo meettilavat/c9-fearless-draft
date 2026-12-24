@@ -1,0 +1,202 @@
+/** One series being prepared or played, plus the coach's changes to line-ups and pools. Everything lives in the browser. */
+import { createContext, useContext, type Dispatch } from 'react'
+import type { ByRole, Edits, Kind, Level, Meta, PlanData, Role, Side, Strength, Team, Who } from './api'
+
+export type BestOf = 1 | 3 | 5
+export interface Game {
+  usSide: Side
+  usFirst: boolean | null // null: pick order not decided yet
+  steps: string[] // champions in draft order; '' is a missed ban
+}
+export interface Aim { role: Role; strength: Strength }
+export interface Series {
+  us: string
+  them: string
+  bestOf: BestOf
+  games: Game[]
+  target: Aim | null | 'best' // null: draft normally. 'best': whoever is easiest to run dry, until the coach chooses
+  wants: Record<number, Record<Kind, string[]>> // game number -> champions the coach put in the plan
+}
+export interface Saved {
+  version: 2
+  series: Series
+  shelf: Record<string, Series> // other matchups, so switching opponent never loses work
+  edits: Edits
+}
+
+export type Action =
+  | { type: 'teams'; us: string; them: string }
+  | { type: 'bestOf'; bestOf: BestOf }
+  | { type: 'target'; target: Series['target'] }
+  | { type: 'want'; game: number; kind: Kind; champion: string }
+  | { type: 'setup'; game: number; usSide?: Side; usFirst?: boolean | null }
+  | { type: 'place'; game: number; at: number; champion: string }
+  | { type: 'undo'; game: number }
+  | { type: 'clear'; game: number }
+  | { type: 'lineup'; team: string; role: Role; player: string | null }
+  | { type: 'pool'; player: string; champion: string; level: Level | null }
+  | { type: 'resetPool'; player: string }
+  | { type: 'restart' }
+  | { type: 'load'; saved: Saved }
+
+const freshGames = (): Game[] => Array.from({ length: 5 }, (_, i) => ({ usSide: i % 2 ? 'red' : 'blue', usFirst: null, steps: [] }))
+export const newSeries = (us: string, them: string, bestOf: BestOf = 5): Series => ({
+  us, them, bestOf, games: freshGames(), target: 'best', wants: {},
+})
+
+export function reduce(state: Saved, a: Action): Saved {
+  const { series, edits } = state
+  const withSeries = (patch: Partial<Series>): Saved => ({ ...state, series: { ...series, ...patch } })
+  const withGame = (n: number, change: (g: Game) => Partial<Game>) =>
+    withSeries({ games: series.games.map((g, i) => (i === n - 1 ? { ...g, ...change(g) } : g)) })
+  switch (a.type) {
+    case 'teams': {
+      const shelf = { ...state.shelf, [`${series.us} ${series.them}`]: series }
+      return { ...state, shelf, series: shelf[`${a.us} ${a.them}`] ?? newSeries(a.us, a.them, series.bestOf) }
+    }
+    case 'bestOf':
+      return withSeries({ bestOf: a.bestOf })
+    case 'target':
+      return withSeries({ target: a.target })
+    case 'want': {
+      const mine = series.wants[a.game] ?? { pick: [], ban: [] }
+      const has = mine[a.kind].includes(a.champion)
+      const next = has ? mine[a.kind].filter((c) => c !== a.champion) : [...mine[a.kind], a.champion]
+      return withSeries({ wants: { ...series.wants, [a.game]: { ...mine, [a.kind]: next } } })
+    }
+    case 'setup':
+      return withGame(a.game, (g) => ({ usSide: a.usSide ?? g.usSide, usFirst: a.usFirst === undefined ? g.usFirst : a.usFirst }))
+    case 'place':
+      return withGame(a.game, (g) => ({
+        usFirst: g.usFirst ?? true,
+        steps: a.at < g.steps.length ? g.steps.map((c, i) => (i === a.at ? a.champion : c)) : [...g.steps, a.champion],
+      }))
+    case 'undo':
+      return withGame(a.game, (g) => ({ steps: g.steps.slice(0, -1) }))
+    case 'clear':
+      return withGame(a.game, () => ({ steps: [] }))
+    case 'lineup': {
+      const { [a.role]: _old, ...rest } = edits.lineups[a.team] ?? {}
+      const next = a.player ? { ...rest, [a.role]: a.player } : rest
+      return { ...state, edits: { ...edits, lineups: { ...edits.lineups, [a.team]: next } } }
+    }
+    case 'pool': {
+      const { [a.champion]: _old, ...rest } = edits.pools[a.player] ?? {}
+      const next = a.level ? { ...rest, [a.champion]: a.level } : rest
+      return { ...state, edits: { ...edits, pools: { ...edits.pools, [a.player]: next } } }
+    }
+    case 'resetPool': {
+      const { [a.player]: _old, ...pools } = edits.pools
+      return { ...state, edits: { ...edits, pools } }
+    }
+    case 'restart':
+      return { ...state, series: newSeries(series.us, series.them, series.bestOf) }
+    case 'load':
+      return a.saved
+  }
+}
+
+// ---- what the pages need to know about a series ----
+
+export interface Step { action: Kind; who: Who; side: Side }
+
+/** Who does what at each of the 20 steps of this game. */
+export function stepsOf(meta: Meta, game: Game): Step[] {
+  const usFirst = game.usFirst ?? true
+  return meta.draft_order.map(({ action, who }) => {
+    const us = (who === 'first') === usFirst
+    return { action, who: us ? 'us' : 'them', side: us === (game.usSide === 'blue') ? 'blue' : 'red' }
+  })
+}
+
+export const isDone = (game: Game) => game.steps.length === 20
+
+/** Games at the start of the series whose drafts are complete. */
+export function playedGames(series: Series) {
+  const n = series.games.slice(0, series.bestOf).findIndex((g) => !isDone(g))
+  return n < 0 ? series.bestOf : n
+}
+
+export const picksOf = (meta: Meta, game: Game, who?: Who) =>
+  stepsOf(meta, game).flatMap((s, i) => (s.action === 'pick' && game.steps[i] && (!who || s.who === who) ? [game.steps[i]] : []))
+
+/** Champions Fearless takes out of game `n`: everything picked before it. */
+export const lockedBefore = (meta: Meta, series: Series, n: number) =>
+  series.games.slice(0, n - 1).flatMap((g) => picksOf(meta, g))
+
+export function planRequest(meta: Meta, series: Series, edits: Edits) {
+  const n = playedGames(series)
+  const next = series.games[n]?.usFirst ?? null
+  return {
+    us: series.us,
+    them: series.them,
+    best_of: series.bestOf,
+    played: series.games.slice(0, n).map((g) => ({ us: picksOf(meta, g, 'us'), them: picksOf(meta, g, 'them') })),
+    wants: Object.fromEntries(Object.entries(series.wants).filter(([g, w]) => +g > n && +g <= series.bestOf && w.pick.length + w.ban.length)),
+    first: next === null ? null : next ? 'us' : 'them',
+    edits,
+  }
+}
+
+/** The player this plan goes after. Falls back to nobody when we don't know enough about them. */
+export function aimOf(series: Series, plan: PlanData): Aim | null {
+  const t = series.target
+  if (t === 'best') return plan.targets.length ? { role: plan.targets[0].role, strength: 'lean' } : null
+  return t && plan.boards[`${t.role}:${t.strength}`] ? t : null
+}
+
+// ---- saving ----
+
+const KEY = 'fearless.series'
+
+export function restore(meta: Meta): Saved {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    if (isSaved(saved, meta)) return saved
+  } catch {
+    /* unreadable or blocked storage: start fresh */
+  }
+  return { version: 2, series: newSeries(meta.us, meta.them), shelf: {}, edits: { lineups: {}, pools: {} } }
+}
+
+export function store(saved: Saved) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(saved))
+  } catch {
+    /* private browsing: the series lasts until the tab closes */
+  }
+}
+
+export function isSaved(x: unknown, meta: Meta): x is Saved {
+  const s = x as Saved | null
+  const known = (id: string) => meta.teams.some((t) => t.id === id)
+  return s?.version === 2 && known(s.series?.us) && known(s.series?.them) && s.series.games?.length === 5 && !!s.shelf && !!s.edits?.pools && !!s.edits?.lineups
+}
+
+// ---- context ----
+
+export interface AppState {
+  meta: Meta
+  series: Series
+  edits: Edits
+  us: Team
+  them: Team
+  dispatch: Dispatch<Action>
+  editPlayer: (team: string, role: Role) => void
+}
+export const AppContext = createContext<AppState | null>(null)
+
+export function useApp() {
+  const app = useContext(AppContext)
+  if (!app) throw new Error('useApp needs the app state')
+  return app
+}
+
+/** The current line-up of a team: reported or last played, with the coach's changes on top. */
+export function lineupOf(meta: Meta, edits: Edits, team: Team): ByRole<{ id: string; name: string }> {
+  const changed = Object.entries(edits.lineups[team.id] ?? {}).map(([role, id]) => [
+    role,
+    { id, name: id.startsWith('new:') ? id.slice(4) : (meta.players.find((p) => p.id === id)?.name ?? id) },
+  ])
+  return { ...team.lineup, ...Object.fromEntries(changed) }
+}

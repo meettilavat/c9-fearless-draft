@@ -1,0 +1,114 @@
+/* A coach's whiteboard: white surface in an aluminium frame, black marker, one highlighter, round magnets.
+   Blue and red mean draft sides and nothing else. Yellow means "look here". */
+:root {
+  --board: #fbfcfd;
+  --frame: #dce2e6;
+  --edge: #aab4bc;
+  --rule: #d3dade;
+  --ink: #000;
+  --ink-2: #4d5760;
+  --mark: #ffe14d;
+  --blue: #1257d6;
+  --red: #d6281f;
+  --ramp-1: #9fadb8;
+  --ramp-2: #5a6976;
+  --ramp-3: #1b2a37;
+  --pad: clamp(16px, 3vw, 44px);
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--frame);
+  color: var(--ink);
+  font: 400 16px/1.5 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible', system-ui, sans-serif;
+}
+h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset, legend { margin: 0; padding: 0; border: 0; }
+ul, ol { list-style: none; }
+h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.08; font-weight: 800; letter-spacing: -.022em; text-wrap: balance; }
+h2 { font-size: 26px; line-height: 1.2; font-weight: 750; letter-spacing: -.012em; }
+h3 { font-size: 18px; line-height: 1.35; font-weight: 700; }
+b, strong { font-weight: 700; }
+small { font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+.lead { margin-top: 12px; max-width: 68ch; font-size: 18px; }
+.hint { max-width: 90ch; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.empty { color: var(--ink-2); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+button, input, select { font: inherit; color: inherit; }
+button {
+  padding: 6px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--board);
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { background: var(--mark); }
+button:disabled { cursor: default; opacity: .4; }
+button:disabled:hover { background: var(--board); }
+button.main { background: var(--ink); color: #fff; }
+button.main:hover { background: var(--ramp-3); }
+button.plain { min-height: 24px; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+button.plain:hover { background: var(--mark); }
+input[type='search'], select {
+  height: 38px;
+  padding: 0 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--board);
+}
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+main:focus { outline: none; }
+
+/* frame and surface */
+.surface {
+  margin: 0 14px;
+  padding: 36px var(--pad) 48px;
+  background: var(--board);
+  border-radius: 0 0 8px 8px;
+  border: 1px solid var(--edge);
+  border-top: 0;
+  min-height: 70vh;
+}
+.surface > * { max-width: 1420px; margin-inline: auto; }
+.demo { margin-bottom: 22px !important; padding: 8px 14px; background: var(--mark); font-weight: 600; }
+.notice { margin: 14px; border: 1px solid var(--edge); border-radius: 8px; }
+header.frame {
+  display: flex;
+  align-items: end;
+  gap: 8px 28px;
+  padding: 12px 28px 0;
+  position: relative;
+}
+header.frame::after { content: ''; position: absolute; inset: auto 14px 0; height: 1px; background: var(--edge); }
+.brand { align-self: center; padding-bottom: 12px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; text-decoration: none; }
+.matchup { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; }
+.matchup select { max-width: 210px; font-weight: 700; }
+nav { display: flex; margin-left: auto; position: relative; z-index: 1; }
+nav a { padding: 9px 20px 11px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; font-weight: 600; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+nav a[aria-current] { background: var(--board); border-color: var(--edge); }
+footer.frame { padding: 18px 30px 28px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+footer.frame p { max-width: 130ch; }
+footer.frame p + p { margin-top: 4px; }
+
+@media (max-width: 1080px) {
+  header.frame { flex-wrap: wrap; padding-inline: 20px; }
+  .matchup { order: 3; width: 100%; flex-wrap: wrap; padding-bottom: 14px; }
+  .brand { padding-bottom: 4px; }
+  nav { align-self: center; }
+  nav a, nav a[aria-current] { border: 0; border-radius: 6px; padding: 6px 12px; }
+}
+@media (max-width: 560px) {
+  .surface { margin-inline: 6px; padding-top: 24px; }
+  header.frame { padding-inline: 14px; }
+  header.frame::after { inset-inline: 6px; }
+  nav { margin-left: 0; width: 100%; }
+  nav a, nav a[aria-current] { padding: 6px 12px; }
+  .matchup select { flex: 1 1 120px; min-width: 0; }
+}

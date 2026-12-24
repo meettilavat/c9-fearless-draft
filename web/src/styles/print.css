@@ -1,0 +1,84 @@
+/* The plan prints as one landscape sheet for the draft table, the scouting report as two upright pages.
+   Names are written out: paper has no tooltips. */
+.paper { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  :root { --pad: 0px; --board: #fff; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body { background: #fff; font-size: 11px; line-height: 1.3; }
+  .screen, header.frame, footer.frame, .files, .scout-tools, .intro, .targets, .order, .add, .popover, .tip, .tray, .draft-head .choice, .call .choice, .call .big ~ p,
+  .sheet > header, .games .ours th small, .games .blank span, button.plain, .back { display: none; }
+  .surface { margin: 0; padding: 0; border: 0; min-height: 0; }
+  .fresh[data-loading] { opacity: 1; }
+  .paper { display: block; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 15px; }
+  h3 { font-size: 12px; }
+  h2, h3 { break-after: avoid; }
+  .demo { margin-bottom: 6px !important; padding: 2px 6px; font-size: 10px; }
+  .aim { display: block; margin: 4px 0 0; }
+  .call { display: flex; align-items: baseline; gap: 12px; }
+  .big, .big b { font-size: 13px; letter-spacing: 0; }
+  .sheet { margin-top: 8px; }
+  .scroll { overflow: visible; }
+  .games { min-width: 0; }
+  .games td:first-child, .games th[scope='row'] { width: 104px; }
+  .games th, .games td { padding: 4px 7px 5px; }
+  .games th[scope='col'], .games .ours th, .name { font-size: 13px; }
+  .games th small, .games td small { margin: 0; font-size: 10px; }
+  .games td > .paper { margin: 1px 0 3px; font-size: 10px; }
+  .games .blank { font-size: 11px; }
+  .games tr[data-target] .name { box-shadow: 0 0 0 1px var(--mark); }
+  .games tr { break-inside: avoid; }
+  .name { text-decoration: none; }
+  .stroke { height: 17px; }
+  .stroke b { font-size: 12px; line-height: 17px; }
+  .pool { gap: 2px; }
+  .pool .magnet { --size: 17px !important; }
+  .wants { gap: 3px; min-height: 0; }
+  .wants .magnet { --size: 20px !important; }
+  .wants .paper { width: 100%; font-weight: 700; }
+  .magnet .face { box-shadow: none; }
+  .magnet[data-planned] .face { box-shadow: 0 0 0 2px var(--mark), 0 0 0 3px var(--ink); }
+  .magnet[data-gone]::after { animation: none; }
+  .sheet > .hint { margin-top: 5px; max-width: none; font-size: 9px; line-height: 1.35; }
+
+  /* the scouting report */
+  @page report { size: A4 portrait; margin: 11mm 12mm; }
+  .surface:has(.scout-head) { page: report; }
+  .scout-head .lead { max-width: none; margin-top: 3px; font-size: 12px; }
+  .fresh > section { margin-top: 15px; }
+  .fresh > section > h2 { margin-bottom: 6px; }
+  .scout-head ~ section .hint { font-size: 9.5px; line-height: 1.35; }
+  .standouts, .habits, .openings { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 22px; margin-bottom: 0; }
+  .standouts li, .standouts li[data-more] { display: block; break-inside: avoid; }
+  .standouts b { font-size: 12.5px; }
+  .standouts p { margin-top: 1px; font-size: 10.5px; }
+  .roster, .results, .split tbody { border-top-width: 2.5px; }
+  .roster li { grid-template-columns: 128px minmax(0, 1fr); gap: 2px 14px; padding: 5px 0; break-inside: avoid; }
+  .roster small { font-size: 10px; }
+  .roster + .hint { margin-top: 5px; }
+  .counts { gap: 3px 4px; }
+  .counts .magnet { --size: 21px !important; }
+  .counts small { display: none; }
+  .counts .paper { width: 100%; line-height: 1.35; }
+  .habits, .openings, .split { break-inside: avoid; }
+  .openings { margin-top: 12px; }
+  .openings .counts, .openings .bars, .ranking { margin-top: 4px; }
+  .ranking li { grid-template-columns: 20px minmax(0, 1fr) 40%; gap: 6px; padding: 1.5px 0; }
+  .ranking .magnet { --size: 19px !important; }
+  .bars { gap: 2px; }
+  .bars > div { grid-template-columns: 48px 1fr; gap: 6px; }
+  .split { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 12px 28px; }
+  .split .hint { margin: 2px 0 5px; }
+  .split th, .split td { padding: 4px 6px; }
+  .split thead th { font-size: 11px; }
+  .by-game td:first-child, .by-game th[scope='row'] { width: 88px; }
+  .stroke i { bottom: -4px; height: 7px; width: 2px; }
+  .setups td { font-size: 13px; }
+  .side { width: 9px; height: 9px; margin-right: 6px; }
+  .macro b[data-far] { box-shadow: 0 0 0 2px var(--mark); }
+  .results a { grid-template-columns: 32px 1fr auto; gap: 6px; padding: 3.5px 0; }
+  .results b { font-size: 12px; }
+  .results small { font-size: 10px; }
+}

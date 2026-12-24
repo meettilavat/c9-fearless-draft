@@ -1,0 +1,333 @@
+import { useMemo, useRef, useState } from 'react'
+import { ROLES, useQuery, type Board, type Gain, type Kind, type PlanData, type Player, type Role, type Strength, type Target, type Who } from '../lib/api'
+import { gameRange, pct, plural, roleName } from '../lib/format'
+import { aimOf, isSaved, planRequest, playedGames, useApp, type Aim } from '../lib/series'
+import { vars } from '../lib/style'
+import { ChampionPicker, Choice, Fresh, Stroke } from '../parts/controls'
+import { Magnet } from '../parts/Magnet'
+
+const HOW: Record<Strength, string> = {
+  lean: 'We take their champions whenever it’s close',
+  commit: 'We take their champions even over ones we’d rather have',
+}
+
+export function Plan() {
+  const { meta, series, edits, us, them, dispatch } = useApp()
+  const played = playedGames(series)
+  const over = played >= series.bestOf
+  const body = useMemo(() => planRequest(meta, series, edits), [meta, series, edits])
+  const query = useQuery<PlanData>(over ? null : '/api/plan', body)
+
+  const plan = query.data
+  if (over)
+    return (
+      <>
+        <h1>That was the last game</h1>
+        <p className="lead">All {plural(series.bestOf, 'draft')} of {us.name} against {them.name} {series.bestOf === 1 ? 'is' : 'are'} in. You can still look back at them under <a href="#/draft">Draft</a>.</p>
+        <button type="button" className="main" onClick={() => dispatch({ type: 'restart' })}>Start a new series</button>
+      </>
+    )
+  return (
+    <>
+      <div className="intro">
+        <h1>{series.bestOf === 1 ? 'Who can we push off their champions?' : 'Who can we run out of champions?'}</h1>
+        <p className="lead">
+          {series.bestOf === 1
+            ? 'Nobody runs out in a single game. Picks and bans can still keep a player off the champions they know best.'
+            : 'In Fearless, every champion that gets picked is gone for the rest of the series. Keep picking from one player’s pool and they’re left with champions they haven’t played on stage.'}
+        </p>
+      </div>
+      <Fresh query={query}>
+        {plan ? <Loaded plan={plan} played={played} /> : !query.error && <p className="empty">Simulating the series</p>}
+      </Fresh>
+    </>
+  )
+}
+
+function Loaded({ plan, played }: { plan: PlanData; played: number }) {
+  const { series, us, them } = useApp()
+  const target = aimOf(series, plan)
+  const board = plan.boards[target ? `${target.role}:${target.strength}` : 'none']
+  return (
+    <>
+      <h1 className="paper">{us.name} against {them.name}, best of {plan.best_of}</h1>
+      <div className="aim">
+        <Targets plan={plan} aim={target} />
+        <Call plan={plan} target={target && plan.targets.find((t) => t.role === target.role)!} strength={target?.strength ?? 'lean'} />
+        <PickOrder plan={plan} next={played + 1} />
+      </div>
+      <Sheet plan={plan} board={board} target={target?.role ?? null} />
+    </>
+  )
+}
+
+// ---- who to go after -----------------------------------------------------------------------------------
+
+function Targets({ plan, aim }: { plan: PlanData; aim: Aim | null }) {
+  const { dispatch, editPlayer } = useApp()
+  const players = Object.fromEntries(plan.teams[1].players.map((p) => [p.role, p])) as Record<Role, Player>
+  const unknown = plan.teams[1].players.filter((p) => !p.known)
+  const late = gameRange(plan.late)
+  return (
+    <fieldset className="targets">
+      <legend>How often each player is off their comfort champions in {late}</legend>
+      <div className="targets-head" aria-hidden="true">
+        <span className="key"><i className="dot normal" />If we draft normally</span>
+        <span className="key"><i className="dot lean" />If we lean in</span>
+        <span className="key"><i className="dot commit" />If we go all in</span>
+        <span className="scale"><i>0%</i><i>50%</i><i>100%</i></span>
+      </div>
+      {plan.targets.map((t) => {
+        const name = players[t.role].player
+        return (
+          <label key={t.role} className="target">
+            <input type="radio" name="target" checked={aim?.role === t.role}
+              onChange={() => dispatch({ type: 'target', target: { role: t.role, strength: aim?.strength ?? 'lean' } })} />
+            <span className="who"><b>{name}</b> {t.role}</span>
+            <span className="track" style={vars({ a: t.normal, b: t.lean, c: t.commit })}>
+              <i className="span" />
+              <i className="dot normal" data-tip={`${pct(t.normal)}\nif we draft normally`} />
+              <i className="dot lean" data-tip={`${pct(t.lean)}\nif we lean in`} />
+              <i className="dot commit" data-tip={`${pct(t.commit)}\nif we go all in`} />
+              <span className="from">{pct(t.normal)}</span>
+              <span className="to">{pct(t.commit)}</span>
+              <span className="sr">if we draft normally, {pct(t.lean)} if we lean in, {pct(t.commit)} if we go all in</span>
+            </span>
+          </label>
+        )
+      })}
+      <label className="target">
+        <input type="radio" name="target" checked={!aim} onChange={() => dispatch({ type: 'target', target: null })} />
+        <span className="who"><b>Nobody</b></span>
+        <span className="note">Draft normally</span>
+      </label>
+      {unknown.map((p) => (
+        <p key={p.role} className="target unknown">
+          <span className="who"><b>{p.player}</b> {p.role}</span>
+          <span className="note">
+            {p.role_swap ? `Has never played ${p.role} on stage in the data.` : 'Fewer than three stage games on any champion.'}{' '}
+            <button type="button" className="plain" onClick={() => editPlayer(plan.teams[1].id, p.role)}>Add what they play</button>
+          </span>
+        </p>
+      ))}
+    </fieldset>
+  )
+}
+
+function Call({ plan, target, strength }: { plan: PlanData; target: Target | null; strength: Strength }) {
+  const { dispatch } = useApp()
+  const name = target && plan.teams[1].players.find((p) => p.role === target.role)?.player
+  if (!target)
+    return (
+      <section className="call">
+        <h2>Draft normally</h2>
+        <p>Choose a player and the sheet below shows which champions to take from them, and when bans start to help.</p>
+      </section>
+    )
+  const cost = target.cost[strength]
+  const bans = plan.late[0] === plan.games[0] ? 'and aim our bans at them too' : `and from game ${plan.late[0]} on we aim bans at them too`
+  return (
+    <section className="call">
+      <h2>Go after {name}</h2>
+      <Choice<Strength> label="How hard" hideLabel value={strength} options={[['lean', 'Lean in'], ['commit', 'Go all in']]}
+        onChange={(s) => dispatch({ type: 'target', target: { role: target.role, strength: s } })} />
+      <p className="big">
+        <b>{pct(target[strength])}</b> {plan.late.length === 1 ? 'of the time off their comfort champions in' : 'of'} {gameRange(plan.late)}
+        {plan.late.length > 1 && ' off their comfort champions'}, instead of {pct(target.normal)}.
+      </p>
+      <p>{HOW[strength]}, {bans}.</p>
+      <p>
+        {cost < 0.02
+          ? 'It costs us nothing we can measure: our own players stay on comfort champions just as often.'
+          : `The price: our own players are off comfort ${Math.round(cost * 100)} points more often.`}
+      </p>
+    </section>
+  )
+}
+
+function PickOrder({ plan, next }: { plan: PlanData; next: number }) {
+  const { meta, series, dispatch } = useApp()
+  const { games, blue_wins, first_wins } = meta.season
+  const order = series.games[next - 1].usFirst
+  const gains = plan.first_pick
+  return (
+    <section className="order">
+      <div>
+        <h3>Pick order in game {next}</h3>
+        <Choice<boolean | null> label={`Pick order in game ${next}`} hideLabel value={order}
+          options={[[null, 'Not decided'], [true, 'We pick first'], [false, 'They pick first']]}
+          onChange={(usFirst) => dispatch({ type: 'setup', game: next, usFirst })} />
+        {!gains ? (
+          <p className="hint">The sheet below assumes this order, then alternates.</p>
+        ) : games > 0 && (
+          <p className="hint">
+            Choose for the champions, not the odds: this season the team picking first won {pct(first_wins / games)} of {games} games, and blue side won {pct(blue_wins / games)}.
+          </p>
+        )}
+      </div>
+      {gains && (
+        <>
+          <Gains label="Picking first, we get more" rows={gains.gain_first} />
+          <Gains label="Picking second, we get more" rows={gains.gain_second} />
+        </>
+      )}
+    </section>
+  )
+}
+
+function Gains({ label, rows }: { label: string; rows: Gain[] }) {
+  if (!rows.length) return null
+  return (
+    <div className="gains">
+      <p>{label}</p>
+      {rows.map(([c, a, b]) => <Magnet key={c} name={c} size={36} tip={`${c}\n${pct(a)} of drafts when we pick first\n${pct(b)} when we pick second`} />)}
+    </div>
+  )
+}
+
+// ---- the sheet: game by game ---------------------------------------------------------------------------
+
+function Sheet({ plan, board, target }: { plan: PlanData; board: Board; target: Role | null }) {
+  const { us, them } = useApp()
+  const [side, setSide] = useState<Who>('them')
+  const t = side === 'us' ? 0 : 1
+  const team = plan.teams[t]
+  const columns = Array.from({ length: plan.best_of }, (_, i) => i + 1)
+  const start = plan.games[0]
+  return (
+    <section className="sheet">
+      <header>
+        <h2>The plan, game by game</h2>
+        <Choice<Who> label="Whose pools" hideLabel value={side} options={[['them', `${them.name}’s pools`], ['us', 'Our pools']]} onChange={setSide} />
+        <Files />
+      </header>
+      <div className="scroll" tabIndex={0} role="region" aria-label="The plan, game by game">
+        <table className="games" style={vars({ games: plan.best_of })}>
+          <thead>
+            <tr><td />{columns.map((g) => <th key={g} scope="col">Game {g}{g < start && <small>played</small>}</th>)}</tr>
+          </thead>
+          <tbody className="ours">
+            {(['pick', 'ban'] as const).map((kind) => (
+              <tr key={kind}>
+                <th scope="row">{kind === 'pick' ? 'We take' : 'We ban'}<small>Click one to put it in the plan</small></th>
+                {columns.map((g) => (
+                  <td key={g}>{g >= start && <Wants game={g} kind={kind} ideas={(kind === 'pick' ? board.take : board.ban)?.[g - start] ?? []} runs={plan.runs} />}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          <tbody>
+            {ROLES.map((role, r) => {
+              const p = team.players[r]
+              return (
+                <tr key={role} data-target={(side === 'them' && role === target) || undefined}>
+                  <PlayerHead player={p} team={team.id} />
+                  {columns.map((g) => (g < start
+                    ? <PlayedCell key={g} player={p} champion={plan.played[g - 1][side][role]} />
+                    : p.known && <PoolCell key={g} player={p} board={board} team={t} r={r} g={g - start} game={g} />))}
+                  {!p.known && <td colSpan={plan.games.length} className="blank">No pool to work with yet. <span>Click {p.player ?? 'the name'} to add what they play.</span></td>}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">
+        The yellow bar is how often a player ends up on a champion outside their comfort pool. A struck magnet is a comfort champion that is most likely
+        gone before that game starts. From {plan.runs} simulated series between {us.name} and {them.name}, with both teams drafting the way they and their players have on stage.
+        {!target && ' No target is set, so this is what happens if we draft normally.'}
+      </p>
+    </section>
+  )
+}
+
+function PlayerHead({ player, team }: { player: Player; team: string }) {
+  const { editPlayer } = useApp()
+  return (
+    <th scope="row">
+      <span>{roleName[player.role]}</span>
+      <button type="button" className="name" onClick={() => editPlayer(team, player.role)} data-tip="Edit what they can play">{player.player ?? 'Nobody yet'}</button>
+      <small>{player.known ? plural(player.champions.length, 'comfort champion') : 'Pool unknown'}</small>
+    </th>
+  )
+}
+
+function PoolCell({ player, board, team, r, g, game }: { player: Player; board: Board; team: number; r: number; g: number; game: number }) {
+  const total = player.champions.length
+  const chance = board.gone_by[team][r]
+  const nGone = Math.round(total - board.left[team][g][r])
+  const gone = new Set(Object.keys(chance).sort((a, b) => chance[b][g] - chance[a][g]).slice(0, nGone))
+  const likely = board.likely[team][g][r].map(([c, share]) => `${c} ${pct(share)}`)
+  return (
+    <td>
+      <Stroke value={board.off[team][g][r]} tip={`${pct(board.off[team][g][r])} off comfort in game ${game}\nMost likely picks: ${likely.join(', ')}`} />
+      <small>{nGone ? `about ${total - nGone} of ${total} left` : `all ${total} left`}</small>
+      <span className="paper">Likely: {likely.slice(0, 2).join(', ')}</span>
+      <span className="pool">
+        {player.champions.map((c) => (
+          <Magnet key={c.champion} name={c.champion} size={26} gone={gone.has(c.champion)} order={game}
+            tip={`${c.champion}\n${c.games ? plural(c.games, 'stage game') : 'Added by you'}\n${chance[c.champion][g] ? `${pct(chance[c.champion][g])} gone before game ${game}` : 'Still there'}`} />
+        ))}
+      </span>
+    </td>
+  )
+}
+
+function PlayedCell({ player, champion }: { player: Player; champion?: string }) {
+  if (!champion) return <td />
+  const comfort = player.champions.some((c) => c.champion === champion)
+  return (
+    <td className="done">
+      <Magnet name={champion} size={40} tip="" />
+      <span><b>{champion}</b><small>{!player.known ? 'pool unknown' : comfort ? 'comfort champion' : 'off comfort'}</small></span>
+    </td>
+  )
+}
+
+/** Champions in the plan for one game: the coach's own first (highlighted), then what the simulation suggests. */
+function Wants({ game, kind, ideas, runs }: { game: number; kind: Kind; ideas: (string | number)[][]; runs: number }) {
+  const { series, dispatch } = useApp()
+  const [adding, setAdding] = useState(false)
+  const mine = series.wants[game]?.[kind] ?? []
+  const toggle = (champion: string) => dispatch({ type: 'want', game, kind, champion })
+  const rest = ideas.filter(([c]) => !mine.includes(c as string)) as [string, number][]
+  return (
+    <div className="wants">
+      {mine.map((c) => <Magnet key={c} name={c} size={36} planned label={`Take ${c} out of the plan for game ${game}`} tip={`${c}\nIn the plan. Click to remove.`} onClick={() => toggle(c)} />)}
+      {rest.map(([c, share]) => (
+        <Magnet key={c} name={c} size={36} label={`Put ${c} in the plan for game ${game}`} onClick={() => toggle(c)}
+          tip={`${c}\nWe ${kind} it in ${pct(share)} of ${runs} simulated drafts. Click to put it in the plan.`} />
+      ))}
+      {!mine.length && !rest.length && <small>As usual</small>}
+      <span className="paper">{[...mine, ...rest.map(([c]) => c)].join(', ')}</span>
+      <button type="button" className="add" aria-expanded={adding} aria-label={`Add a ${kind} for game ${game}`} onClick={() => setAdding(!adding)}>+</button>
+      {adding && <div className="popover"><ChampionPicker autoFocus label={`Champion to ${kind}`} exclude={new Set(mine)} onPick={toggle} onClose={() => setAdding(false)} /></div>}
+    </div>
+  )
+}
+
+function Files() {
+  const { meta, series, edits, us, them, dispatch } = useApp()
+  const input = useRef<HTMLInputElement>(null)
+  const [problem, setProblem] = useState('')
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 2, series, shelf: {}, edits }, null, 2)], { type: 'application/json' }))
+    const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    Object.assign(document.createElement('a'), { href: url, download: `plan-${slug(us.name)}-${slug(them.name)}.json` }).click()
+    URL.revokeObjectURL(url)
+  }
+  const open = async (file?: File) => {
+    const saved = await file?.text().then(JSON.parse).catch(() => null)
+    if (isSaved(saved, meta)) dispatch({ type: 'load', saved })
+    setProblem(isSaved(saved, meta) || !file ? '' : 'That file isn’t a saved plan.')
+  }
+  return (
+    <div className="files">
+      <button type="button" className="main" onClick={() => window.print()}>Print</button>
+      <button type="button" onClick={save}>Save to a file</button>
+      <button type="button" onClick={() => input.current?.click()}>Open a file</button>
+      <input ref={input} type="file" accept="application/json" hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = '' }} />
+      {problem && <span role="alert">{problem}</span>}
+    </div>
+  )
+}

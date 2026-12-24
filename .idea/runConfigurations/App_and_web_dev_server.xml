@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="App and web dev server" type="CompoundRunConfigurationType">
+    <toRun name="Fearless" type="PythonConfigurationType" />
+    <toRun name="Web dev server" type="js.build_tools.npm" />
+    <method v="2" />
+  </configuration>
+</component>
