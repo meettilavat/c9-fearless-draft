@@ -44,6 +44,7 @@ export type Action =
   | { type: 'lineup'; team: string; role: Role; player: string | null }
   | { type: 'pool'; player: string; champion: string; level: Level | null }
   | { type: 'resetPool'; player: string }
+  | { type: 'disable'; champion: string } // and allow it again the second time
   | { type: 'restart' }
   | { type: 'paste'; changes: PoolChanges }
   | { type: 'pasted'; undo: boolean }
@@ -64,7 +65,10 @@ const allOf = ({ series, shelf }: Work): Record<string, Series> => ({ ...shelf, 
 const started = ({ games, wants, target }: Series) =>
   target !== 'best' || Object.values(wants).some((w) => w.pick.length + w.ban.length) || JSON.stringify(games) !== JSON.stringify(freshGames())
 const hasWork = (w: Work) =>
-  Object.values(allOf(w)).some(started) || [...Object.values(w.edits.lineups), ...Object.values(w.edits.pools)].some((x) => Object.keys(x).length > 0)
+  Object.values(allOf(w)).some(started) || [...Object.values(w.edits.lineups), ...Object.values(w.edits.pools), w.edits.disabled ?? []].some((x) => Object.keys(x).length > 0)
+
+/** An empty list leaves no trace, so a plan without disabled champions is the same request it always was. */
+const withDisabled = ({ disabled: _old, ...edits }: Edits, disabled: string[]): Edits => (disabled.length ? { ...edits, disabled: [...new Set(disabled)].sort() } : edits)
 
 /** What the coach would lose of their own by keeping a plan someone sent. */
 export function replaced(mine: Work, now: Work) {
@@ -123,6 +127,10 @@ export function reduce(state: Saved, a: Action): Saved {
       const { [a.player]: _old, ...pools } = edits.pools
       return { ...state, edits: { ...edits, pools } }
     }
+    case 'disable': {
+      const now = edits.disabled ?? []
+      return { ...state, edits: withDisabled(edits, now.includes(a.champion) ? now.filter((c) => c !== a.champion) : [...now, a.champion]) }
+    }
     case 'restart':
       return { ...state, series: newSeries(series.us, series.them, series.bestOf) }
     case 'paste':
@@ -143,10 +151,8 @@ export function reduce(state: Saved, a: Action): Saved {
       if (!a.keep) return { version: 2, ...mine }
       const sent = Object.fromEntries(Object.entries(allOf(state)).filter(([, s]) => started(s)))
       const { [keyOf(series)]: current = series, ...shelf } = { ...allOf(mine), ...sent }
-      return {
-        version: 2, series: current, shelf,
-        edits: { lineups: { ...mine.edits.lineups, ...edits.lineups }, pools: { ...mine.edits.pools, ...edits.pools } },
-      }
+      const both = { lineups: { ...mine.edits.lineups, ...edits.lineups }, pools: { ...mine.edits.pools, ...edits.pools } }
+      return { version: 2, series: current, shelf, edits: withDisabled(both, [...(mine.edits.disabled ?? []), ...(edits.disabled ?? [])]) }
     }
     case 'stored':
       return { ...a.saved, offer: state.offer }

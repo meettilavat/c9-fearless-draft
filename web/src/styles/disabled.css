@@ -1,0 +1,7 @@
+/* disabled champions, one line under the pick order */
+.disabled { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 9px; margin-top: 8px; }
+.disabled .popover { width: 260px; }
+.disabled .popover .hint { margin-top: 8px; }
+
+/* On paper a planned champion the plan can't use is left out. On screen it stays, struck, until somebody removes it. */
+@media print { .wants .magnet-button:has([data-gone]) { display: none; } }
