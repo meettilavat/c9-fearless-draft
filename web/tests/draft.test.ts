@@ -121,7 +121,7 @@ test('the coach’s own plan comes first, and what they save for later stays out
 test('early bans are the plan’s for this game, and never what we mean to pick', () => {
   const early = wish(sheet(2, ['Jax'], ['Vi', 'Kled', 'Azir']), 'ban', { ban: ['Vi'] })
   assert.deepEqual([early.theirs, early.other, early.keep], [[], ['Kled', 'Azir'], ['Jax']])
-  const rows = rowsOf(['Kled', 'Azir', 'Jax', 'Gnar', 'Rell', 'Bard', 'Ahri'].map(advice), early, POOL)
+  const rows = rowsOf('ban', ['Kled', 'Azir', 'Jax', 'Gnar', 'Rell', 'Bard', 'Ahri'].map(advice), early, POOL)
   assert.deepEqual(rows.today.map(name), ['Kled', 'Azir', 'Gnar', 'Rell', 'Bard'])
   assert.deepEqual(wish(sheet(2, ['Jax'], ['Vi']), 'ban', { pick: ['Ornn'] }).keep, []) // we have one of theirs, so Jax isn't ours to save
 })
@@ -145,20 +145,34 @@ test('nobody to go after, or no plan yet: only what the coach wants', () => {
   }
 })
 
-const advice = (champion: string) => ({ champion }) as Advice
+const advice = (champion: string) => ({ champion, role: POOL.includes(champion) ? 'top' : 'jungle' }) as Advice
 const name = (a: Advice) => a.champion
 
 test('five rows, at most three of them the target’s, and nothing twice', () => {
   const pick = wish(sheet(1, ['Jax'], []), 'pick', { wants: { 1: { pick: ['Vi'], ban: [] }, 2: { pick: ['Azir'], ban: [] } } })
-  const rows = rowsOf(['Vi', 'Jax', 'Ornn', 'Rumble', 'Gnar', 'Azir', 'Ahri', 'Kled', 'Bard'].map(advice), pick, POOL)
+  const rows = rowsOf('pick', ['Vi', 'Jax', 'Ornn', 'Rumble', 'Gnar', 'Azir', 'Ahri', 'Kled', 'Bard'].map(advice), pick, POOL)
   assert.deepEqual([rows.own, rows.theirs, rows.today].map((part) => part.map(name)), [['Vi'], ['Jax', 'Ornn', 'Rumble'], ['Ahri']])
-  const none = rowsOf(['Vi', 'Ahri', 'Bard', 'Kled', 'Rell', 'Sona', 'Zac'].map(advice), wish(sheet(1, ['Jax'], []), 'pick', { pick: ['Ornn'] }), POOL)
+  const none = rowsOf('pick', ['Vi', 'Ahri', 'Bard', 'Kled', 'Rell', 'Sona', 'Zac'].map(advice), wish(sheet(1, ['Jax'], []), 'pick', { pick: ['Ornn'] }), POOL)
   assert.deepEqual([none.theirs.length, none.today.map(name)], [0, ['Vi', 'Ahri', 'Bard', 'Kled', 'Rell']])
+})
+
+test('a player with a champion in the coach’s plan doesn’t get one of the target’s too', () => {
+  const role = (champion: string, role: string) => ({ champion, role }) as Advice
+  const wants = { 3: { pick: ['Kennen'], ban: ['Rumble'] } }
+  const could = [role('Kennen', 'top'), role('Jax', 'top'), role('Ornn', 'jungle'), role('Gnar', 'top'), role('Ahri', 'mid')]
+  const pick = wish(sheet(3, [], []), 'pick', { wants }), rows = rowsOf('pick', could, pick, POOL)
+  assert.deepEqual([rows.own.map(name), rows.theirs.map(name), rows.today.map(name)], [['Kennen'], ['Ornn'], ['Ahri']])
+  // One of theirs that the coach planned is what this player takes, and the others are there in case it's gone.
+  const own = wish(sheet(3, ['Jax'], []), 'pick', { wants: { 3: { pick: ['Jax'], ban: [] } } })
+  assert.deepEqual(rowsOf('pick', could, own, POOL).theirs.map(name), ['Jax', 'Ornn', 'Gnar'])
+  // For a ban, the role is that of their player. The coach's own ban there doesn't rule out another one.
+  const ban = wish(sheet(3, ['Jax'], ['Ornn']), 'ban', { wants })
+  assert.deepEqual(rowsOf('ban', [role('Rumble', 'top'), role('Ornn', 'top')], ban, POOL).theirs.map(name), ['Rumble', 'Ornn'])
 })
 
 test('once the plan’s champion is gone, what the others do now decides', () => {
   const [there, gone] = [[], ['Jax']].map((gone) => wish(sheet(1, ['Jax'], []), 'pick', { gone }))
-  const rows = (w: typeof gone) => rowsOf(w.theirs.map(advice), w, POOL).theirs
+  const rows = (w: typeof gone) => rowsOf('pick', w.theirs.map(advice), w, POOL).theirs
   assert.deepEqual([needsRanking(rows(there), there), needsRanking(rows(gone), gone)], [false, true])
   assert.equal(needsRanking(rows(gone).slice(0, 1), gone), false) // nothing to compare
   const own = wish(sheet(1, ['Gnar'], []), 'pick', { gone: ['Jax'], wants: { 1: { pick: ['Jax', 'Gnar'], ban: [] } } })

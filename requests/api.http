@@ -22,6 +22,7 @@ GET {{host}}/api/meta
     client.global.set("us", us);
     client.global.set("them", them);
     client.global.set("player", teams.find((t) => t.id === them).lineup.mid.id);
+    client.global.set("top", teams.find((t) => t.id === us).lineup.top.id);
 %}
 
 ### A player's champions
@@ -62,6 +63,30 @@ Content-Type: application/json
     client.global.set("target", target.role);
     client.global.set("take", list[0]);
     client.global.set("list", JSON.stringify(list.slice(0, 3)));
+%}
+
+### Plan it with what only a coach knows: Azir is disabled, and our top laner can play Teemo
+POST {{host}}/api/plan
+Content-Type: application/json
+
+{
+  "us": "{{us}}",
+  "them": "{{them}}",
+  "best_of": 5,
+  "wants": {"3": {"pick": ["Teemo"]}},
+  "edits": {
+    "pools": {"{{top}}": {"Teemo": "ready"}},
+    "disabled": ["Azir"]
+  }
+}
+
+> {%
+    client.test("Our top laner plays Teemo in game 3, and nobody plays Azir", () => {
+        const {likely} = response.body.boards.none;
+        const [champion, share] = likely[0][2][0][0];
+        client.assert(champion === "Teemo" && share > 0.9, `${champion} in ${share} of the series`);
+        client.assert(!likely.flat(3).some(([c]) => c === "Azir"));
+    });
 %}
 
 ### Plan the rest after game 1, with Sivir in game 2 and them picking first

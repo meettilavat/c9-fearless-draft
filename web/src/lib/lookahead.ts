@@ -98,10 +98,13 @@ export function wishOf(plan: PlanData | undefined, aim: Aim | null, n: number, a
 const ROWS = 5, THEIRS = 3 // a coach has thirty seconds for a step
 
 /** The rows on our turn: the coach's own choices, the target's champions, then what is good for this game. `advice` starts with
- *  what the plan wants and leaves out what suits no role that is still open. `pool` is every champion of the target. */
-export function rowsOf(advice: Advice[], wish: Wish, pool: string[]) {
-  const theirs = advice.filter((a) => wish.theirs.includes(a.champion)).slice(0, THEIRS)
-  const own = advice.filter((a) => wish.own.includes(a.champion) && !theirs.includes(a))
+ *  what the plan wants and leaves out what suits no role that is still open. `pool` is every champion of the target. A player
+ *  of ours who has a champion in the coach's plan for this game doesn't get one of the target's too, as in `one_per_game`. */
+export function rowsOf(action: Kind, advice: Advice[], wish: Wish, pool: string[]) {
+  const mine = advice.filter((a) => wish.own.includes(a.champion))
+  const busy = action === 'pick' ? mine.filter((a) => !pool.includes(a.champion)).map((a) => a.role) : []
+  const theirs = advice.filter((a) => wish.theirs.includes(a.champion) && (mine.includes(a) || !busy.includes(a.role))).slice(0, THEIRS)
+  const own = mine.filter((a) => !theirs.includes(a))
   const hidden = new Set([...wish.keep.filter((c) => !wish.own.includes(c)), ...(theirs.length ? pool : [])]) // the target's have their place above
   const today = advice.filter((a) => !own.includes(a) && !hidden.has(a.champion)).slice(0, Math.max(0, ROWS - theirs.length - own.length))
   return { own, theirs, today }

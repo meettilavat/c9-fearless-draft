@@ -27,7 +27,7 @@ export function Done({ aim, n, target, next, onNext, onRest, onStop }: {
   const { review, error } = useReview(aim, n)
   useQuery(onNext && n === playedGames(series) ? '/api/plan' : null, planRequest(meta, series, edits)) // while this is read, for the next draft
   const button = useNextButton()
-  const picked = new Set(lockedBefore(meta, series, n + 1)) // bans are over, picks stay gone
+  const picked = new Set([...lockedBefore(meta, series, n + 1), ...(edits.disabled ?? [])]) // bans are over, picks stay gone
   const t = review?.target, took = t && and(t.took)
   const ours = review?.games[n - 1].us ?? []
   const price = ours.filter((s) => s.off)

@@ -70,17 +70,17 @@ def ahead(model: DraftModel, us: str, them: str, theirs: list[dict], role: str, 
     comfort = np.flatnonzero(model.comfort(them)[r])
     aimed = {model.champions[i] for i in comfort}
     others = {kind: [c for c in own.get(kind, []) if c not in aimed] for kind in ("pick", "ban")}  # what else the coach wants now
-    have = [c for c in state.picks("blue") if c in aimed]
+    have, whose = [c for c in state.picks("blue") if c in aimed], planner.given(model, us, wants, gone)
 
     def play(champion: str | None) -> np.ndarray:
         """How much of the late games the target is off comfort after this step, per simulated series."""
         taken = [*have, champion] if champion and action == "pick" else have
         ours = {**wants, now: {**own, "pick": [*others["pick"], *taken]}} if taken else wants  # as if the coach had planned it
-        plan = planner.one_per_game(theirs, games, best_of, strength, ours)
+        plan = planner.one_per_game(theirs, games, best_of, strength, ours, whose)
         if not champion:
             none = {"pick": others["pick"], "theirs": [], "else": [], "deny": [x["champion"] for x in theirs] if 0 in late else []}
             this = {**plan[now], **(none if action == "pick" else {"ban": others["ban"], "deny": []})}
-            plan = {**planner.one_per_game(theirs, games[1:], best_of, strength, wants), now: this}
+            plan = {**planner.one_per_game(theirs, games[1:], best_of, strength, wants, whose), now: this}
         lean = planner.make_lean(model, games, plan) or Lean(*np.zeros((2, len(games), len(model.champions))))
         if not champion:
             getattr(lean, action)[0, comfort] = NEVER
@@ -127,12 +127,12 @@ def review(model: DraftModel, us: str, them: str, drafted: Sequence[Mapping[str,
             def off(there: set[str]) -> np.ndarray:
                 so_far = {"gone": there, "first": first, "past_bans": past_bans}
                 theirs = pool(model, us, them, role, best_of, len(drafted), wants=wants, **so_far)
-                sim = play(games, planner.one_per_game(theirs, games, best_of, strength, wants), **so_far)
+                sim = play(games, planner.one_per_game(theirs, games, best_of, strength, wants, planner.given(model, us, wants, there)), **so_far)
                 return off_comfort(model, them, sim.played[1])[late][..., r]
             now, *before = [off(there) for there in ([gone, gone - {*took}] if took else [gone])]
             out["target"] |= {"off": _rate(now), "without": _rate(before[0]) if took else None, "clear": bool(took) and clear(now.mean(0) - before[0].mean(0))}
     if len(drafted) == best_of:
-        out["usual"] = _late(model, us, them, play(list(range(best_of)), wants), best_of)
+        out["usual"] = _late(model, us, them, play(list(range(best_of)), wants, gone=set(model.disabled)), best_of)
     return out
 
 

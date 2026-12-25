@@ -9,6 +9,7 @@ from fearless import api, lookahead, planner
 from fearless.config import ROLES
 from fearless.data import DRAFT_ORDER, draft_order
 from fearless.draft import DraftState, ban_memory
+from fearless.simulate import off_comfort, simulate
 
 NO_BANS = [""] * 6
 
@@ -57,10 +58,13 @@ def test_following_the_first_suggestion_gives_line_ups_we_can_play(model, teams)
             assert can_play(row["role"], row["champion"]) and row["role"] not in taken, (action, row)
         return rows[0]["champion"]
 
+    off = []
     for them in others[:3]:
         for seed in (0, 1):
             for game in rehearse(model, us, them, seed, first):
                 assert any(all(map(can_play, order, game["us"])) for order in permutations(ROLES)), game["us"]
+                off += [champion not in comfort(model, us, role) for champion, role in model.assign_roles(us, game["us"]).items()]
+    assert len(off) == 150 and sum(off) < 12, f"{sum(off)} of our own 150 picks are off comfort"
 
 
 def comfort(model, team, role) -> set[str]:
@@ -167,6 +171,22 @@ def test_the_coachs_own_plan_counts(model, teams):
     assert planned["options"][1]["off"] == pytest.approx(plain["options"][1]["off"], abs=0.04)
 
 
+def test_the_rest_of_the_series_goes_as_planned(model, teams):
+    """The look-ahead plays out the planner's own recipe. In game 2 the coach has our player on something else, so they don't
+    take one of the target's champions there."""
+    us, (them, *_) = teams
+    target = planner.plan(model, us, them)["targets"][0]
+    role, player, listed = target["role"], target["order"][0]["player"], [x["champion"] for x in target["order"]]
+    own = next(c["champion"] for p in model.pools(us, set()) if p["player"] == player for c in p["champions"] if c["champion"] not in listed)
+    wants, games = {1: {"pick": [own], "ban": []}}, list(range(5))
+    [option] = ahead(model, us, them, role, NO_BANS, "us", listed[:1], wants=wants)["options"]
+    theirs = lookahead.pool(model, us, them, role, wants=wants)
+    recipe = planner.one_per_game(theirs, games, 5, "lean", {0: {"pick": listed[:1]}, **wants}, planner.given(model, us, wants, set()))
+    assert recipe[1]["pick"] == [own] and not recipe[1]["theirs"] and recipe[2]["theirs"]
+    sim = simulate(model, us, them, 5, lookahead.WORK // 5, seed=3, lean=planner.make_lean(model, games, recipe), first="us", drafted=[*NO_BANS, listed[0]])
+    assert option["off"] == round(off_comfort(model, them, sim.played[1])[[2, 3, 4]][..., ROLES.index(role)].mean(), 3)
+
+
 def test_the_other_team_mostly_does_what_we_expect(model, teams):
     us, (them, *_) = teams
     state = DraftState(us, them, first="red")
@@ -237,6 +257,11 @@ def test_the_draft_room_asks_over_the_api(teams):
     played = [{side: [c] for side, c in game.items()}]
     back = client.post("/api/review", json=series | {"played": played, "role": aim["role"]}).json()
     assert back["target"]["took"] == names[:1] and back["target"]["without"] < back["target"]["off"] and back["late"] == [2, 3]
+    disabled = {"edits": {"disabled": names[:1]}}
+    assert [o["champion"] for o in client.post("/api/lookahead", json=question | disabled).json()["options"]] == names[1:]
+    played_without = [{"us": names[1:2], "them": []}]
+    back = client.post("/api/review", json=series | disabled | {"played": played_without, "role": aim["role"]}).json()["target"]
+    assert back["took"] == names[1:2] and back["left"] == back["of"] - 2, "one is picked, and one is disabled"
     assert client.post("/api/review", json=series).status_code == 400
     assert client.post("/api/lookahead", json=question | {"played": played * 3}).status_code == 400
     assert client.post("/api/lookahead", json=question | {"begins": None}).status_code == 422, "who picks first is settled when a draft begins"

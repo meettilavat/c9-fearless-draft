@@ -1,13 +1,14 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ROLES, useQuery, type Advice, type Champion, type DraftAdvice, type Kind, type PlanData, type PoolRow, type Role, type Side, type Who } from '../lib/api'
+import { ROLES, useQuery, type Advice, type DraftAdvice, type Kind, type PlanData, type PoolRow, type Role, type Side, type Who } from '../lib/api'
+import { useChampions, useLeftOut } from '../lib/champions'
 import { gameRange, plural, roleName } from '../lib/format'
 import { lastChoice, needsRanking, ranked, rowsOf, useAhead, useGamePlan, wishOf, type Effect, type Wish } from '../lib/lookahead'
-import { useNewChampions } from '../lib/portraits'
 import { search } from '../lib/search'
 import { aimOf, bansBefore, isDone, lockedBefore, picksOf, playedGames, stepsOf, useApp, type Aim } from '../lib/series'
 import { and } from '../lib/share'
 import { Done, Final } from '../parts/AfterDraft'
 import { Choice, Fresh, Stroke } from '../parts/controls'
+import { DisabledHere } from '../parts/Disabled'
 import { Lanes } from '../parts/Lanes'
 import { Magnet } from '../parts/Magnet'
 
@@ -18,6 +19,7 @@ type Reply = DraftAdvice & { reply?: string } // reply: what the other team does
 
 export function Draft() {
   const { meta, series, edits, us, them, dispatch } = useApp()
+  const leftOut = useLeftOut()
   const [chosen, setChosen] = useState<number | null>(null)
   const [fixing, setFixing] = useState<number | null>(null) // a step being replaced
   const [setting, setSetting] = useState(false) // sides and pick order are open to change
@@ -30,7 +32,7 @@ export function Draft() {
   const at = fixing ?? game.steps.length
   const turn = at < 20 ? steps[at] : null
   const locked = useMemo(() => lockedBefore(meta, series, n), [meta, series, n])
-  const gone = useMemo(() => new Set([...locked, ...game.steps.filter((c, i) => c && i !== fixing)]), [locked, game, fixing])
+  const gone = useMemo(() => new Set([...locked, ...(edits.disabled ?? []), ...game.steps.filter((c, i) => c && i !== fixing)]), [locked, edits, game, fixing])
   const alone = series.rehearsal !== undefined // the other team drafts by itself
   const theirs = alone && turn?.who === 'them' && fixing === null && n === upNext // and it's their turn
 
@@ -61,7 +63,7 @@ export function Draft() {
   const target = aim ? advice?.pools.them.find((r) => r.role === aim.role) : undefined
   const theirRoles = advice?.roles[game.usSide === 'blue' ? 'red' : 'blue'] ?? {}
   const seated = turn?.action === 'ban' && Object.values(theirRoles).some((r) => r === aim?.role) // then a ban can't reach the target any more
-  const rows = wish ? rowsOf(advice?.suggested ?? [], seated ? { ...wish, theirs: [] } : wish, target?.champions.map((c) => c.champion) ?? []) : { own: [], theirs: [], today: [] }
+  const rows = wish ? rowsOf(turn!.action, advice?.suggested ?? [], seated ? { ...wish, theirs: [] } : wish, target?.champions.map((c) => c.champion) ?? []) : { own: [], theirs: [], today: [] }
   const auto = alone && n <= until && fixing === null // the rest plays out by itself, our own turns too
   const rank = !!wish && needsRanking(rows.theirs, wish)
   const asked = query.loading || (auto && !rank) ? [] : rows.theirs.map((a) => a.champion)
@@ -134,6 +136,7 @@ export function Draft() {
   }, [at, n])
 
   const fresh = !game.steps.length
+  const after = [...locked, ...picksOf(meta, game), ...(edits.disabled ?? [])] // what stays gone once this draft is over
   const sides = (
     <>
       <Choice<Side> label="We’re on" value={game.usSide} options={[['blue', 'Blue'], ['red', 'Red']]} onChange={(usSide) => dispatch({ type: 'setup', game: n, usSide })} />
@@ -169,7 +172,7 @@ export function Draft() {
       </header>
       <div className="draft-goal">
         <Goal aim={aim} pools={advice?.pools.them ?? []} waiting={waiting && !plan}
-          left={target?.champions.filter((c) => (turn ? !c.gone : !picksOf(meta, game).includes(c.champion) && !locked.includes(c.champion))).length} />
+          left={target?.champions.filter((c) => (turn ? !c.gone : !after.includes(c.champion))).length} />
         {fresh ? whoDrafts : (
           <p>
             We’re on {game.usSide} and pick {(game.usFirst ?? true) ? 'first' : 'second'}. {alone ? `The app plays ${them.name}.` : `We enter ${them.name}’s turns.`}{' '}
@@ -199,7 +202,7 @@ export function Draft() {
                   {news.length > 0 && <p className="news">{did(news[news.length - 1].action, news.map((s) => s.champion))}</p>}
                   {turn.who === 'us' ? (
                     <>
-                      <p className="hint">{about(turn.action, n, plan, target, wish!, rows.theirs, gone, seated, query.loading || looking || ahead?.base !== undefined)}</p>
+                      <p className="hint">{about(turn.action, n, plan, target, wish!, rows.theirs, advice.suggested, gone, seated, query.loading || looking || ahead?.base !== undefined)}</p>
                       <ol className="options" aria-busy={looking}>
                         {rows.own.map((a) => <Row key={a.champion} name={a.champion} why={why(a)} own planned onPlace={place} />)}
                         {rows.theirs.map((a, i) => (
@@ -215,7 +218,7 @@ export function Draft() {
                         )}
                         {rows.today.map((a) => <Row key={a.champion} name={a.champion} why={why(a)} planned={wish!.planned.includes(a.champion)} onPlace={place} />)}
                         {!query.loading && wish!.own.filter((c) => !ours.some((a) => a.champion === c)).map((c) => (
-                          <Row key={c} name={c} why={meta.champions.some((m) => m.name === c) ? 'Suits no role that’s still open' : 'Not in the match data yet'} own planned onPlace={place} />
+                          <Row key={c} name={c} why={leftOut(c) || 'Suits no role that’s still open'} own planned onPlace={place} />
                         ))}
                       </ol>
                     </>
@@ -271,8 +274,9 @@ function Goal({ aim, pools, waiting, left }: { aim: Aim | null; pools: PoolRow[]
   )
 }
 
-/** The line over our suggestions: what the numbers are, or why there are none. `numbers`: they are there or on their way. */
-function about(action: Kind, n: number, plan: PlanData | undefined, target: PoolRow | undefined, wish: Wish, theirs: Advice[], gone: Set<string>, seated: boolean, numbers: boolean) {
+/** The line over our suggestions: what the numbers are, or why there are none. `theirs`: the target's champions we list, `could`:
+ *  every champion that still suits somebody. `numbers`: they are there or on their way. */
+function about(action: Kind, n: number, plan: PlanData | undefined, target: PoolRow | undefined, wish: Wish, theirs: Advice[], could: Advice[], gone: Set<string>, seated: boolean, numbers: boolean) {
   const name = target?.player, done = and(wish.done)
   if (!plan || !target?.champions.length) return 'Suggestions, from what we play and what they’d take next.'
   if (theirs.length) {
@@ -280,7 +284,11 @@ function about(action: Kind, n: number, plan: PlanData | undefined, target: Pool
     const next = missing ? `${missing} ${gone.has(missing) ? 'is gone' : 'suits no role we still need'}, so take ${theirs.length > 1 ? 'the best of the others' : 'the next one'}. ` : ''
     return next + (numbers ? `How often ${name} would be off their comfort champions in ${gameRange(plan.late)} if we ${action === 'pick' ? 'take' : 'ban'}` : `${name}’s champions first, then what’s good for this game.`)
   }
-  if (action === 'pick') return done ? `That’s ${done} gone for ${name}. Our other picks are for this game.` : `Nobody of ours who still needs a champion plays one of ${name}’s, so choose what’s good for this game.`
+  if (action === 'pick') {
+    if (done) return `That’s ${done} gone for ${name}. Our other picks are for this game.`
+    if (could.some((a) => wish.theirs.includes(a.champion))) return `Our own plan leaves us none of ${name}’s champions in this game.`
+    return `Nobody of ours who still needs a champion plays one of ${name}’s, so choose what’s good for this game.`
+  }
   if (n < plan.late[0]) return `A ban only lasts for one game, so use it on what they’d take in this one. From game ${plan.late[0]} on, bans help against ${name} too.`
   if (seated) return `${name} has a champion already, so this ban is for their teammates.`
   return done ? `That’s ${done} banned for ${name}. Our other bans are for this game.` : `${name} has no comfort champion left that we’d have to ban.`
@@ -363,15 +371,13 @@ function Bench({ who, name, side, rows, roles, aimed, verb, onPlace }: {
 
 /** Every champion, on the ledge under the board. Type three letters and press Enter. */
 function Tray({ gone, locked, label, onPlace, at }: { gone: Set<string>; locked: number; label: string; onPlace: (champion: string) => void; at: number }) {
-  const { meta } = useApp()
-  const unseen = useNewChampions(meta.champions)
+  const all = useChampions()
   const [typed, setTyped] = useState('')
   const [role, setRole] = useState<Role | null>(null)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (matchMedia('(pointer: fine)').matches) input.current?.focus({ preventScroll: true })
   }, [at])
-  const all: { name: string; roles?: Champion['roles'] }[] = useMemo(() => [...meta.champions, ...unseen].sort((a, b) => a.name.localeCompare(b.name)), [meta, unseen])
   const shown = typed ? search(all, typed) : role ? all.filter((c) => (c.roles?.[role] ?? 0) >= 0.15) : all
   const first = shown.find((c) => !gone.has(c.name))
   const place = (name: string) => {
@@ -389,6 +395,7 @@ function Tray({ gone, locked, label, onPlace, at }: { gone: Set<string>; locked:
           onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && typed && first && place(first.name)} />
         <Choice<Role | null> label="Role" hideLabel value={role} options={[[null, 'All roles'], ...ROLES.map((r): [Role, string] => [r, roleName[r]])]} onChange={filter} />
         {locked > 0 && <small>{locked} champions are gone from earlier games.</small>}
+        <DisabledHere />
       </div>
       <ul>
         {shown.map((c) => (
