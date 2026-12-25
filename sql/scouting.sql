@@ -28,24 +28,19 @@ ORDER BY f.role, games DESC;
 
 
 -- 2. Do they run out of champions? How many of their picks are off comfort (fewer than three stage games on that
---    champion until then), by game of the series, next to everybody in their league over the same months.
+--    champion until then), by game of the series, next to the other teams at the same events.
 WITH played AS (
-    SELECT g.game_number, date(g.started_at) AS day, substr(s.event, 1, instr(s.event, ' - ') - 1) AS league,
+    SELECT g.game_number, date(g.started_at) AS day, s.event,
            p.team_id IN (SELECT team_id FROM teams WHERE name = 'LYON') AS theirs,
            count(*) OVER (PARTITION BY p.player_id, p.champion ORDER BY g.started_at) <= 3 AS off
     FROM picks p JOIN games g USING (game_id) JOIN series s USING (series_id)
     WHERE g.valid AND g.winner_team_id <> ''
-),
-season AS (
-    SELECT league, min(day) AS since, max(day) AS until
-    FROM played
-    WHERE theirs AND day >= '2026-01-01'
-    GROUP BY league
 )
 SELECT game_number AS game, sum(theirs) AS picks,
        round(100.0 * sum(off AND theirs) / sum(theirs)) AS off_comfort_percent,
-       round(100.0 * avg(off)) AS league_percent
-FROM played JOIN season ON played.league = season.league AND day BETWEEN since AND until
+       round(100.0 * sum(off AND NOT theirs) / sum(NOT theirs)) AS other_teams_percent
+FROM played
+WHERE event IN (SELECT event FROM played WHERE theirs AND day >= '2026-01-01')
 GROUP BY game_number
 HAVING sum(theirs) > 0;
 

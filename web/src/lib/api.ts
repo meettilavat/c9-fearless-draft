@@ -118,45 +118,33 @@ export interface DraftAdvice {
 }
 
 export interface Rate { champion: string; games: number; rate: number }
-export interface Macro {
-  key: string
-  label: string
-  kind: 'rate' | 'gold' | 'clock' | 'number'
-  value: number | null
-  league: number | null
-  n: number
-  z: number
-}
-export interface GameNumberRow { game: number; picks: number; comfort: number; new: number }
+export interface Habit extends Rate { others: number; z: number; unusual: boolean } // others: other teams at the same events
+export interface GameNumberRow { game: number; picks: number; comfort: number; new: number; unusual?: boolean }
 export interface ScoutPlayer extends Player {
   depth: number
   usual: [Role, number] | null
   last_team: string | null
+  joined: boolean // after the games in this report
   stage_games: number
-  here: number
-  here_wins: number
 }
 export interface Report {
   team: { id: string; name: string; league: string }
   roster: RosterInfo | null
   players: ScoutPlayer[]
   games: number
-  standouts: { kind: string; z: number; text: string; detail: string }[]
+  standouts: { kind: 'player' | 'draft' | 'map'; text: string; detail: string }[]
   window?: { from: string; to: string; same_players: number }
   record?: { wins: number; losses: number }
-  macro: Macro[]
   draft: null | {
     games: number
-    picks: (Rate & { wins: number; roles: Role[] })[]
-    bans: Rate[]
-    early_bans: Rate[]
-    banned_against: Rate[]
+    picks: Habit[]
+    bans: Habit[]
+    banned_against: Habit[]
     opening: Record<'first' | 'second', { games: number; champions: Rate[] }>
     last_pick_roles: Record<Role, number>
-    flex: { champion: string; roles: ByRole<number> }[]
   }
-  setups: { side: Side; order: 'first' | 'second'; games: number; wins: number; league_games: number; league_wins: number }[]
-  by_game: { team: GameNumberRow[]; league: GameNumberRow[] } | null
+  setups: { side: Side; order: 'first' | 'second'; games: number; wins: number }[]
+  by_game: { team: GameNumberRow[]; others: GameNumberRow[] } | null // others: other teams at the same events
   series: { series_id: string; date: string; event: string; stage: string; opponent: string; won: number; lost: number }[]
 }
 
@@ -247,7 +235,7 @@ async function request<T>(path: string, body?: string): Promise<T> {
 interface Entry<T> { promise: Promise<T>; data?: T }
 const cache = new Map<string, Entry<unknown>>()
 
-function load<T>(path: string, body?: string): Entry<T> {
+export function load<T>(path: string, body?: string): Entry<T> {
   const key = path + (body ?? '')
   const known = cache.get(key) as Entry<T> | undefined
   if (known) return known

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import follow, meetings, planner, practice, rosters, scouting
+from . import follow, league, meetings, planner, practice, rosters, scouting
 from .config import DEMO, PROJECT_ROOT, RESULTS_PATH, ROLES, SOURCE
 from .data import DRAFT_ORDER, Game, Series, Store, get_store
 from .draft import (COMFORT_GAMES, DraftModel, DraftState, ban_memory, bans_before, fearless_locks_before, get_model,
@@ -98,6 +98,38 @@ def scout(req: ScoutRequest):
     m = model_for(req.edits)
     check_teams(m, req.team)
     return scouting.report(get_store(), m, req.team, rosters.live()[1].get(req.team), req.last)
+
+
+class LeagueRequest(BaseModel):
+    us: str
+    best_of: int = Field(5, ge=1, le=5)
+    edits: Edits = Field(default_factory=Edits)
+
+
+class LeagueRow(LeagueRequest):
+    them: str
+
+
+@app.post("/api/league")
+def our_league(req: LeagueRequest):
+    """Who else is in our league now. It's quick, so a page can show the teams while it asks for their rows."""
+    m = model_for(req.edits)
+    check_teams(m, req.us)
+    return league.rivals(get_store(), m, rosters.live()[1], req.us)
+
+
+@app.post("/api/league/row")
+def league_row(req: LeagueRow):
+    """One opponent in a line: who runs out first if we go after them. The plan itself is ready after this."""
+    return league.row(series_plan(PlanRequest(**dict(req))))
+
+
+@app.post("/api/league/ours")
+def our_own_row(req: LeagueRequest):
+    """The other way round: how far could the rest of the league push each of our players?"""
+    m, others = model_for(req.edits), our_league(req)["teams"]
+    off = set(req.edits.disabled)
+    return league.ours(league.row(planner.plan(m, t["id"], req.us, req.best_of, gone=off, runs=league.OUR_RUNS)) for t in others)
 
 
 # ---- series plan ------------------------------------------------------------------------------------

@@ -1,14 +1,17 @@
-"""Opponent scouting report: players and pools, draft habits, side and pick order, macro play and what stands out.
+"""Opponent scouting report: who they are, what each player can play, how they draft and what stands out.
 
-Every rate is shown next to the league over the same period. `standouts` only lists differences that are unlikely to be
-noise (two standard errors or more), the strongest of each kind first, so a team with nothing unusual gets a short list.
+`standouts` lists what a coach can act on: the players first, then how they draft, then what they do on the map. A habit has to
+be clearly different from what other teams do at the same events. Teams put together from random series have one in about 1 of
+30 reports, real teams in half of them, and having none is worth knowing too. The public record has no gold and no objectives,
+so there the report says nothing about the map.
 """
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from functools import lru_cache
 from math import sqrt
-from statistics import mean, stdev
+from statistics import fmean
 
 from .config import ROLES
 from .data import Game, Store
@@ -17,22 +20,11 @@ from .planner import players
 
 SEASON_START = "2026-01-01"
 MIN_SEASON_GAMES = 10
-GOLD_LEAD = 1000
-
-# key, label, kind (rate | gold | clock | number), what a higher value means for a coach
-MACRO = [
-    ("first_blood", "First blood", "rate"),
-    ("first_grub", "First void grub", "rate"),
-    ("herald", "Rift Herald", "rate"),
-    ("first_dragon", "First dragon", "rate"),
-    ("dragon_share", "Share of dragons", "rate"),
-    ("first_tower", "First tower", "rate"),
-    ("baron", "Takes a Baron", "rate"),
-    ("gd10", "Gold at 10 min", "gold"),
-    ("gd15", "Gold at 15 min", "gold"),
-    ("duration", "Game length", "clock"),
-    ("kills_per_min", "Kills per minute", "number"),
-]
+OFTEN = 0.2  # of their games: what's rarer than this is no habit
+CLEAR = 3  # standard errors, see `next_to`
+THIN = 6  # comfort champions. A best of five needs five, and the opponents pick and ban from the same ones
+FIRSTS = {"slayVoidGrub": "the first void grub", "slayDragon": "the first dragon", "slayRiftHerald": "Rift Herald",
+          "destroyTower": "the first tower", "slayBaron": "the first Baron"}
 
 
 # ---- games ------------------------------------------------------------------------------------------
@@ -44,113 +36,6 @@ def team_games(store: Store, team: str, last: int | None = None) -> list[Game]:
     return games[-last:] if last else games
 
 
-@lru_cache(maxsize=64)
-def _league_games(store: Store, league: str, since: str, until: str) -> tuple[Game, ...]:
-    return tuple(g for g in store.valid_games if g.league == league and since <= g.started_at.date().isoformat() <= until)
-
-
-# ---- macro ------------------------------------------------------------------------------------------
-def _first(g: Game, kind: str) -> str | None:
-    return next((team for _, k, team, *_ in g.objectives if k == kind and team), None)
-
-
-@lru_cache(maxsize=8192)
-def _macro(store: Store, game_id: str, team: str) -> dict:
-    g = store.games[game_id]
-    mine, theirs = g.team_stats.get(team, {}), g.team_stats.get(g.opponent(team), {})
-    dragons = (mine.get("dragons") or 0) + (theirs.get("dragons") or 0)
-    scuttle = next((k for _, k, t, *_ in g.objectives if k.startswith("slayRiftScuttler") and t == team), None)
-    minutes = (g.duration_s or 0) / 60
-
-    def took(kind):
-        t = _first(g, kind)
-        return None if t is None else t == team
-    return {
-        "won": g.winner == team, "first_blood": took("kill"), "first_grub": took("slayVoidGrub"),
-        "herald": took("slayRiftHerald"), "first_dragon": took("slayDragon"), "first_tower": took("destroyTower"),
-        "dragon_share": (mine.get("dragons") or 0) / dragons if dragons else None,
-        "baron": (mine.get("barons") or 0) > 0 if mine else None,
-        "gd10": g.gold_diff_at(team, 600), "gd15": g.gold_diff_at(team, 900),
-        "duration": minutes * 60 or None, "kills_per_min": (mine.get("kills") or 0) / minutes if minutes and mine else None,
-        "scuttle_top": None if scuttle is None else scuttle.endswith("Top"),
-    }
-
-
-def _summary(rows: list[dict], key: str) -> tuple[float | None, float, int]:
-    """(mean, standard error, number of games) of one metric."""
-    v = [float(r[key]) for r in rows if r.get(key) is not None]
-    if len(v) < 5:
-        return None, 0.0, len(v)
-    return mean(v), stdev(v) / sqrt(len(v)), len(v)
-
-
-def macro_table(rows: list[dict], league_rows: list[dict]) -> list[dict]:
-    out = []
-    for key, label, kind in MACRO:
-        value, se, n = _summary(rows, key)
-        base, base_se, _ = _summary(league_rows, key)
-        z = (value - base) / sqrt(se ** 2 + base_se ** 2) if value is not None and base is not None and se else 0.0
-        out.append({"key": key, "label": label, "kind": kind, "value": value, "league": base, "se": se, "n": n,
-                    "z": round(z, 2)})
-    return out
-
-
-# ---- draft habits -------------------------------------------------------------------------------------
-def draft_habits(games: list[Game], team: str) -> dict:
-    drafts = [g for g in games if g.complete_draft]
-    picks, wins, bans, early_bans, against = Counter(), Counter(), Counter(), Counter(), Counter()
-    opening = {"first": Counter(), "second": Counter()}
-    order_games: Counter = Counter()
-    roles: dict[str, Counter] = defaultdict(Counter)
-    last_role: Counter = Counter()
-    for g in drafts:
-        role_of = {p.champion: p.role for p in g.picks if p.team_id == team}
-        order = "first" if g.side_of(team) == g.first_side else "second"
-        order_games[order] += 1
-        mine = [d for d in g.draft if d.team_id == team and d.action == "pick"]
-        for d in g.draft:
-            if d.action == "ban":
-                (bans if d.team_id == team else against)[d.champion] += 1
-                if d.team_id == team and d.seq <= 6:
-                    early_bans[d.champion] += 1
-        for d in mine:
-            picks[d.champion] += 1
-            wins[d.champion] += g.winner == team
-            if role_of.get(d.champion):
-                roles[d.champion][role_of[d.champion]] += 1
-        # With first pick a team opens with one champion, with second pick with two back to back.
-        for d in mine[:1 if order == "first" else 2]:
-            opening[order][d.champion] += 1
-        if role_of.get(mine[-1].champion):
-            last_role[role_of[mine[-1].champion]] += 1
-    n = len(drafts) or 1
-
-    def rows(counter: Counter, k: int, of: int = n) -> list[dict]:
-        return [{"champion": c, "games": x, "rate": round(x / (of or 1), 3)} for c, x in counter.most_common(k)]
-    flex = [{"champion": c, "roles": dict(r.most_common())} for c, r in roles.items() if len(r) > 1 and r.total() >= 4]
-    return {
-        "games": len(drafts),
-        "picks": [{**r, "wins": wins[r["champion"]], "roles": list(roles[r["champion"]])} for r in rows(picks, 10)],
-        "bans": rows(bans, 8), "early_bans": rows(early_bans, 6), "banned_against": rows(against, 8),
-        "opening": {o: {"games": order_games[o], "champions": rows(opening[o], 5, order_games[o])} for o in opening},
-        "last_pick_roles": {r: round(last_role[r] / n, 3) for r in ROLES},
-        "flex": sorted(flex, key=lambda f: -sum(f["roles"].values()))[:5],
-    }
-
-
-def setups(games: list[Game], team: str | None) -> list[dict]:
-    """Record for each combination of side and pick order. For a league, wins are counted for the listed side."""
-    out = []
-    for side in ("blue", "red"):
-        for order in ("first", "second"):
-            sel = [g for g in games if g.complete_draft and (order == "first") == (g.first_side == side)
-                   and (team is None or g.side_of(team) == side)]
-            out.append({"side": side, "order": order, "games": len(sel),
-                        "wins": sum(g.winner == (g.blue if side == "blue" else g.red) for g in sel)})
-    return out
-
-
-# ---- Fearless behaviour ---------------------------------------------------------------------------------
 @lru_cache(maxsize=2)
 def _games_before(store: Store) -> dict[tuple[str, str], int]:
     """(game id, player id) -> stage games the player had on that champion before this game."""
@@ -163,116 +48,175 @@ def _games_before(store: Store) -> dict[tuple[str, str], int]:
     return out
 
 
-def by_game_number(store: Store, games: list[Game], team: str | None) -> list[dict]:
+@lru_cache(maxsize=8192)
+def _side(store: Store, game_id: str, team: str) -> dict:
+    """What one team did in one game. What the data doesn't say is left out."""
+    g = store.games[game_id]
+    five = [p for p in g.picks if p.team_id == team]
+    side = {"series": (g.series_id, team), "event": g.event, "game": min(g.number, 5), "won": g.winner == team, "side": g.side_of(team),
+            "before": [_games_before(store)[game_id, p.player_id] for p in five], "gold": g.gold_diff_at(team, 900)}
+    if g.complete_draft:
+        def drafted(action: str, by_them: bool) -> list[str]:
+            return [d.champion for d in g.draft if d.action == action and (d.team_id == team) == by_them]
+        picks = drafted("pick", True)
+        side |= {"picks": picks, "bans": drafted("ban", True), "against": drafted("ban", False), "first": g.side_of(team) == g.first_side,
+                 "last": next((p.role for p in five if p.champion == picks[-1]), None)}
+    side["took"] = {}
+    for _, kind, t, *_ in g.objectives:
+        if t and kind in FIRSTS:
+            side["took"].setdefault(kind, t == team)
+    return side
+
+
+# ---- next to other teams --------------------------------------------------------------------------------
+def next_to(ours: list[dict], others: list[dict], value: Callable[[dict], float | None]) -> tuple[float, float, float, int] | None:
+    """One number per game, on average: (theirs, what other teams have, the difference in standard errors, their games).
+
+    What other teams have is taken event by event, as often as this team played there: what gets banned at Worlds says nothing
+    about the spring. The error is measured over whole series, because a team repeats itself within one. It uses the larger of
+    the two spreads, because a few series can be alike by chance, and grows when there are few, as Student's t does.
+    """
+    mine, rest = ([(r["series"], r["event"], float(x)) for r in rows if (x := value(r)) is not None] for rows in (ours, others))
+    at = defaultdict(list)
+    for _, event, x in rest:
+        at[event].append(x)
+    usual = {event: fmean(xs) for event, xs in at.items()}
+    mine = [m for m in mine if m[1] in usual]
+    if not mine:
+        return None
+    theirs, base = fmean(x for *_, x in mine), fmean(usual[event] for _, event, _ in mine)
+
+    def spread(rows: list[tuple], off: float = 0.0) -> float:
+        series = defaultdict(float)
+        for s, event, x in rows:
+            series[s] += x - usual[event] - off
+        return sum(d * d for d in series.values()) / len(rows) * len(series) / (len(series) - 3)
+
+    if len({s for s, *_ in mine}) < 5:
+        return theirs, base, 0.0, len(mine)
+    error = sqrt(max(spread(mine, theirs - base), spread(rest)) * (1 / len(mine) + 1 / len(rest)))
+    return theirs, base, (theirs - base) / (error or 1e-9), len(mine)
+
+
+# ---- drafts -----------------------------------------------------------------------------------------
+def draft_habits(ours: list[dict], others: list[dict]) -> dict:
+    drafts = [r for r in ours if "picks" in r]
+
+    def most(lists: list[list[str]], k: int) -> list[dict]:
+        counts = Counter(c for champions in lists for c in champions)
+        return [{"champion": c, "games": x, "rate": round(x / len(lists), 3)} for c, x in counts.most_common(k)]
+
+    def habits(key: str) -> list[dict]:
+        rows = most([r[key] for r in drafts], 8)
+        for row in rows:
+            _, base, z, _ = next_to(drafts, others, lambda r: row["champion"] in r[key] if key in r else None)
+            row.update(others=round(base, 3), z=round(z, 1), unusual=row["rate"] >= OFTEN and z >= CLEAR)
+        return rows
+    # With first pick a team opens with one champion, with second pick with two back to back.
+    opening = {"first": [r["picks"][:1] for r in drafts if r["first"]], "second": [r["picks"][:2] for r in drafts if not r["first"]]}
+    last = Counter(r["last"] for r in drafts)
+    return {
+        "games": len(drafts), "picks": habits("picks"), "bans": habits("bans"), "banned_against": habits("against"),
+        "opening": {order: {"games": len(lists), "champions": most(lists, 5)} for order, lists in opening.items()},
+        "last_pick_roles": {r: round(last[r] / (len(drafts) or 1), 3) for r in ROLES},
+    }
+
+
+def setups(ours: list[dict]) -> list[dict]:
+    """Their record for each combination of side and pick order."""
+    out = []
+    for side in ("blue", "red"):
+        for order in ("first", "second"):
+            won = [r["won"] for r in ours if "picks" in r and r["side"] == side and r["first"] == (order == "first")]
+            out.append({"side": side, "order": order, "games": len(won), "wins": sum(won)})
+    return out
+
+
+def by_game_number(rows: list[dict]) -> list[dict]:
     """How far into their pools teams go as a series gets longer."""
-    before = _games_before(store)
-    rows = defaultdict(lambda: Counter())
-    for g in games:
-        for p in g.picks:
-            if team in (None, p.team_id):
-                k = before[g.game_id, p.player_id]
-                rows[min(g.number, 5)].update(picks=1, comfort=k >= COMFORT_GAMES, new=k == 0)
-    return [{"game": n, "picks": r["picks"], "comfort": round(r["comfort"] / r["picks"], 3),
-             "new": round(r["new"] / r["picks"], 3)} for n, r in sorted(rows.items())]
+    games = defaultdict(list)
+    for r in rows:
+        games[r["game"]] += r["before"]
+    return [{"game": n, "picks": len(before), "comfort": round(fmean(k >= COMFORT_GAMES for k in before), 3),
+             "new": round(fmean(k == 0 for k in before), 3)} for n, before in sorted(games.items()) if before]
 
 
 # ---- what stands out ------------------------------------------------------------------------------------
-def _rate_z(k: int, n: int, base: float) -> float:
-    return (k / n - base) / sqrt(max(base * (1 - base), 0.01) / n) if n else 0.0
-
-
-def standouts(rep: dict, league_habits: dict, league_rows: list[dict], rows: list[dict]) -> list[dict]:
-    """Facts worth telling a coach, each with the evidence behind it."""
+def about_players(five: list[dict]) -> list[dict]:
+    """Whom to go after, and of whom to expect anything. Players of whom the same is true share a line."""
     out: list[dict] = []
 
-    def add(kind: str, z: float, text: str, detail: str) -> None:
-        if abs(z) >= 2:
-            out.append({"kind": kind, "z": round(abs(z), 1), "text": text, "detail": detail})
+    def add(who: list[dict], one: str, several: str, detail: str) -> None:
+        *most, last = (p["player"] for p in who)
+        names = f"{', '.join(most)}{',' * (len(most) > 1)} and {last}" if most else last
+        out.append({"kind": "player", "text": f"{names} {several}." if most else f"{names} {one} {who[0]['role']}.", "detail": detail})
 
-    for p in rep["players"]:
+    settled = []
+    for p in five:
         if p["role_swap"]:
-            other_role, n = p["usual"]
-            add("player", 9, f"{p['player']} is new to {p['role']}.",
-                f"All {n} of their stage games in the data are at {other_role}. Expect a pool nobody has seen.")
-        elif not p["known"]:
-            add("player", 5, f"{p['player']} is an unknown at {p['role']}.",
-                "Fewer than three stage games on any champion in the data.")
-        elif p["depth"] <= 6:
-            add("player", 9 - p["depth"], f"{p['player']} has a thin pool at {p['role']}.",
-                f"Only {p['depth']} champions with three or more stage games.")
-    if not rows:
-        return out
+            role, n = p["usual"]
+            add([p], "is new to", "", f"All {n} of their stage games in the data are at {role}. Expect a pool nobody has seen.")
+        else:
+            settled.append(p)
+    if thin := sorted((p for p in settled if p["known"] and p["depth"] <= THIN), key=lambda p: p["depth"]):
+        n = thin[0]["depth"]
+        sizes = ", ".join(f"{p['player']} {p['depth']}" for p in thin)
+        add(thin, "has a thin pool at", "have thin pools", f"Champions with three or more stage games: {sizes}." if thin[1:]
+            else f"Only {n} champion{'s' * (n > 1)} with three or more stage games.")
+    if unknown := [p for p in settled if not p["known"]]:
+        add(unknown, "is an unknown at", "are unknowns", "Fewer than three stage games on any champion in the data.")
+    return out
 
-    for m in rep["macro"]:
-        if m["value"] is None or m["league"] is None or m["key"] in ("duration", "dragon_share", "kills_per_min"):
-            continue
-        if m["kind"] == "rate":
-            verb = "They usually take" if m["z"] > 0 else "They often give up"
-            what = {"first_blood": "first blood", "first_grub": "the first void grub", "herald": "Rift Herald",
-                    "first_dragon": "the first dragon", "first_tower": "the first tower", "baron": "Baron"}[m["key"]]
-            add("macro", m["z"], f"{verb} {what}.", f"{m['value']:.0%} of games, league {m['league']:.0%}.")
-        elif m["key"] == "gd15":
-            add("macro", m["z"], "They are ahead by 15 minutes." if m["z"] > 0 else "They fall behind early.",
-                f"{m['value']:+,.0f} gold at 15 minutes on average over {m['n']} games.")
-    top = [r["scuttle_top"] for r in rows if r["scuttle_top"] is not None]
-    if top:
-        share = sum(top) / len(top)
-        add("macro", _rate_z(sum(top), len(top), 0.5), f"Their first scuttle crab is usually {'top' if share > .5 else 'bot'} side.",
-            f"{max(share, 1 - share):.0%} of {len(top)} games.")
 
-    for key, text in (("bans", "They keep banning {}."), ("banned_against", "Opponents ban {} against them.")):
-        for r in rep["draft"][key][:4]:
-            base = league_habits["ban_rate"].get(r["champion"], 0.0)
-            if r["rate"] >= 0.2:
-                add("draft", _rate_z(r["games"], rep["draft"]["games"], base), text.format(r["champion"]),
-                    f"{r['rate']:.0%} of games, league {base:.0%}.")
-    last_pick = rep["draft"]["last_pick_roles"]
-    for role, share in last_pick.items():
-        base = league_habits["last_pick_roles"][role]
-        saved = share >= 0.3 and share == max(last_pick.values())
-        if share > base:
-            text = f"They save their last pick for {role}." if saved else f"Their last pick goes to {role} more than usual."
-            add("draft", _rate_z(round(share * rep["draft"]["games"]), rep["draft"]["games"], base), text,
-                f"{share:.0%} of games, league {base:.0%}.")
-    behind = [r["won"] for r in rows if r["gd15"] is not None and r["gd15"] < -GOLD_LEAD]
-    ahead = [r["won"] for r in rows if r["gd15"] is not None and r["gd15"] > GOLD_LEAD]
-    base_behind = mean([r["won"] for r in league_rows if r["gd15"] is not None and r["gd15"] < -GOLD_LEAD] or [0.3])
-    if len(behind) >= 6:
-        z = _rate_z(sum(behind), len(behind), base_behind)
-        add("macro", z, "They win from behind." if z > 0 else "They rarely come back.",
-            f"Won {sum(behind)} of {len(behind)} games when 1,000 or more gold down at 15 minutes, league {base_behind:.0%}.")
-    if len(ahead) >= 6:
-        z = _rate_z(sum(ahead), len(ahead), 1 - base_behind)
-        add("macro", z, "They close out leads." if z > 0 else "They throw leads.",
-            f"Won {sum(ahead)} of {len(ahead)} games when 1,000 or more gold up at 15 minutes, league {1 - base_behind:.0%}.")
-    late = [r for r in rep["by_game"]["team"] if r["game"] >= 3]
-    base_late = [r for r in rep["by_game"]["league"] if r["game"] >= 3]
-    if late and base_late:
-        k, m_ = sum(r["new"] * r["picks"] for r in late), sum(r["picks"] for r in late)
-        base = sum(r["new"] * r["picks"] for r in base_late) / sum(r["picks"] for r in base_late)
-        z = _rate_z(round(k), m_, base)
+def standouts(five: list[dict], draft: dict | None, ours: list[dict], others: list[dict]) -> list[dict]:
+    """What a coach can act on, each with the evidence behind it: whom to go after, then their drafts, then the map."""
+    if not draft:
+        return about_players(five)
+    out: list[tuple] = []
+
+    def add(kind: str, z: float, text: str, detail: str, still_there: bool = True) -> None:
+        out.append(((kind == "map", not still_there, -abs(z)), {"kind": kind, "text": text, "detail": detail, "z": round(abs(z), 1)}))
+
+    def clear(value: Callable[[dict], float | None]) -> tuple[float, float, float, int] | None:
+        found = next_to(ours, others, value)
+        return found if found and abs(found[2]) >= CLEAR else None
+
+    def whose(champion: str) -> tuple[str, bool]:
+        """Who plays it now, and were they there? If not, this was about somebody who has left."""
+        plays = [(not p["joined"], c["games"], p["player"]) for p in five for c in p["champions"] if c["champion"] == champion]
+        if not plays:
+            return " Nobody in the line-up plays it now.", False
+        there, games, player = max(plays)
+        who = player if there else f"{player}, who joined later,"
+        return f" {who} has played it {games} times on stage." if games else f" It's in {player}'s pool.", there
+
+    for key, habit in (("picks", "They keep picking {}."), ("banned_against", "Opponents ban {} against them."),
+                       ("bans", "They keep banning {}.")):
+        for r in draft[key]:
+            if r["unusual"]:
+                who, there = ("", True) if key == "bans" else whose(r["champion"])
+                add("draft", r["z"], habit.format(r["champion"]), f"{r['rate']:.0%} of games, others {r['others']:.0%}.{who}", there)
+    for role in ROLES:
+        if (found := clear(lambda r: r["last"] == role if r.get("last") else None)) and found[2] > 0:
+            share, base, z, _ = found
+            saved = share >= 0.3 and role == max(ROLES, key=draft["last_pick_roles"].get)
+            add("draft", z, f"They save their last pick for {role}." if saved else f"Their last pick goes to {role} more than usual.",
+                f"{share:.0%} of games, others {base:.0%}.")
+    if found := clear(lambda r: fmean(k == 0 for k in r["before"]) if r["game"] >= 3 and r["before"] else None):
+        share, base, z, _ = found
         add("draft", z, "They bring out new champions late in a series." if z > 0 else "They stick to known champions late in a series.",
-            f"{k / m_:.0%} of picks from game 3 on were stage debuts for the player, league {base:.0%}.")
-    out.sort(key=lambda x: -x["z"])
-    # The strongest fact of each kind leads, so the top three isn't three bans.
-    lead = {x["kind"]: x for x in reversed(out)}.values()
-    return sorted(lead, key=lambda x: -x["z"]) + [x for x in out if x not in lead]
+            f"{share:.0%} of picks from game 3 on were stage debuts for the player, others {base:.0%}.")
 
-
-@lru_cache(maxsize=32)
-def _league_habits(store: Store, league: str, since: str, until: str) -> dict:
-    """Per team and game: how often each champion is banned by one team, and which role gets the last pick."""
-    bans, last, n = Counter(), Counter(), 0
-    for g in _league_games(store, league, since, until):
-        if not g.complete_draft:
-            continue
-        for team in (g.blue, g.red):
-            n += 1
-            bans.update(d.champion for d in g.draft if d.action == "ban" and d.team_id == team)
-            final = [d.champion for d in g.draft if d.action == "pick" and d.team_id == team][-1]
-            last.update(p.role for p in g.picks if p.champion == final and p.role)
-    n = n or 1
-    return {"ban_rate": {c: k / n for c, k in bans.items()}, "last_pick_roles": {r: last[r] / n for r in ROLES}}
+    for kind, what in FIRSTS.items():
+        if found := clear(lambda r: r["took"].get(kind)):
+            share, base, z, _ = found
+            add("map", z, f"{'They usually take' if z > 0 else 'They often give up'} {what}.", f"{share:.0%} of games, others {base:.0%}.")
+    if found := clear(lambda r: r["gold"]):
+        gold, _, z, n = found
+        add("map", z, "They are ahead by 15 minutes." if z > 0 else "They fall behind early.",
+            f"{gold:+,.0f} gold at 15 minutes on average over {n} games.")
+    # The clearest habits come first. What was about somebody who has left can wait.
+    return about_players(five) + [line for _, line in sorted(out, key=lambda x: x[0])]
 
 
 # ---- report ------------------------------------------------------------------------------------------
@@ -282,33 +226,29 @@ def report(store: Store, model: DraftModel, team: str, roster: dict | None = Non
     now = {p["player_id"] for p in five}
     for p in five:
         pid = p["player_id"]
-        mine = [x for g in games for x in g.picks if x.player_id == pid]
         roles = model.player_role.get(pid, Counter())
         p.update(depth=len(p["champions"]), usual=list(roles.most_common(1)[0]) if roles else None,
                  last_team=store.team_name(model.player_team[pid]) if pid in model.player_team else None,
-                 stage_games=roles.total() if roles else 0,
-                 here=len(mine), here_wins=sum(bool(x.won) for x in mine))
-    rep = {"team": {"id": team, "name": model.team_name(team), "league": games[-1].league if games else "LCS"},
+                 joined=model.player_team.get(pid, team) != team,  # since the games below
+                 stage_games=max(roles.total(), sum(c["games"] for c in p["champions"])))  # a few pools come from public counts
+    rep = {"team": {"id": team, "name": model.team_name(team), "league": store.team_league(team) or "LCS"},
            "roster": roster, "players": five, "games": len(games)}
     if not games:
-        rep.update(standouts=standouts({**rep}, {}, [], []), macro=[], draft=None, setups=[], by_game=None, series=[])
-        return rep
-    since, until = games[0].started_at.date().isoformat(), games[-1].started_at.date().isoformat()
-    lg = games[-1].league
-    peers = list(_league_games(store, lg, since, until))
-    rows = [_macro(store, g.game_id, team) for g in games]
-    league_rows = [_macro(store, g.game_id, t) for g in peers for t in (g.blue, g.red)]
-    lineup_games = Counter(sum(p.player_id in now for p in g.picks if p.team_id == team) for g in games)
-    rep.update(
-        window={"from": since, "to": until, "same_players": max(lineup_games) if lineup_games else 0},
-        record={"wins": sum(r["won"] for r in rows), "losses": sum(not r["won"] for r in rows)},
-        macro=macro_table(rows, league_rows), draft=draft_habits(games, team),
-        setups=[{**mine, "league_games": all_["games"], "league_wins": all_["wins"]}
-                for mine, all_ in zip(setups(games, team), setups(peers, None))],
-        by_game={"team": by_game_number(store, games, team), "league": by_game_number(store, peers, None)},
-        series=_series(store, games, team))
-    rep["standouts"] = standouts(rep, _league_habits(store, lg, since, until), league_rows, rows)
-    return rep
+        return {**rep, "standouts": standouts(five, None, [], []), "draft": None, "setups": [], "by_game": None, "series": []}
+
+    events = {g.event for g in games}
+    ours = [_side(store, g.game_id, team) for g in games]
+    others = [_side(store, g.game_id, t) for g in store.valid_games if g.event in events for t in (g.blue, g.red) if t != team]
+    draft, wins = draft_habits(ours, others), sum(r["won"] for r in ours)
+    by_game = {"team": by_game_number(ours), "others": by_game_number(others)}
+    for row in by_game["team"]:
+        there = [[r for r in rows if r["game"] == row["game"] and r["before"]] for rows in (ours, others)]
+        row["unusual"] = next_to(*there, lambda r: fmean(k < COMFORT_GAMES for k in r["before"]))[2] >= CLEAR
+    return {**rep, "standouts": standouts(five, draft, ours, others),
+            "window": {"from": games[0].started_at.date().isoformat(), "to": games[-1].started_at.date().isoformat(),
+                       "same_players": max(sum(p.player_id in now for p in g.picks if p.team_id == team) for g in games)},
+            "record": {"wins": wins, "losses": len(games) - wins}, "draft": draft, "setups": setups(ours), "by_game": by_game,
+            "series": _series(store, games, team)}
 
 
 def _series(store: Store, games: list[Game], team: str) -> list[dict]:
