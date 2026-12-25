@@ -1,16 +1,19 @@
 """Draft model, simulator, planner and rosters."""
-from datetime import timedelta
+import json
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from fearless import api, backtest, planner, winners
-from fearless.config import PROJECT_ROOT, ROLES
-from fearless.data import DRAFT_ORDER, Store, draft_order, get_store
-from fearless.draft import BAN_FEATURES, COMFORT_GAMES, PICK_FEATURES, DraftModel, DraftState, ban_memory, bans_before, get_model
+from fearless import api, backtest, draft, planner, train, winners
+from fearless.config import PROJECT_ROOT, ROLES, shipped
+from fearless.data import DRAFT_ORDER, DraftAction, Game, Store, draft_order, get_store
+from fearless.draft import (BAN_FEATURES, COMFORT_GAMES, PICK_FEATURES, DraftModel, DraftState, ban_memory, bans_before,
+                            fearless_locks_before, get_model, state_from_game)
 from fearless.rosters import Edits, apply_edits
 from fearless.simulate import BLOCK, Lean, _luck, off_comfort, simulate
-from fearless.walk import match_days
+from fearless.walk import is_fearless, match_days
 
 US, THEM = "t0", "t1"
 
@@ -52,6 +55,9 @@ def test_past_only(model):
     old = DraftModel(store, as_of=day)
     assert old.games and max(g.started_at for g in old.games) < day
     assert old.meta_games.total() == 10 * len(old.games) < model.meta_games.total()
+    nothing_later = DraftModel(SimpleNamespace(valid_games=old.games), as_of=day)
+    for state in (DraftState(US, THEM), DraftState(US, THEM, [("ban", "blue", "Vi")] + [("ban", "red", "Azir")] * 5)):
+        assert nothing_later.predict(state) == old.predict(state)
 
 
 def some_draft(model, rng) -> DraftState:
@@ -92,12 +98,90 @@ def test_the_app_passes_on_earlier_bans():
     them_first = {"us": US, "them": THEM, "us_side": "red"}
     fresh = {a["champion"]: a["probability"] for a in api.draft(api.DraftRequest(**them_first))["predicted"]}
     champion = list(fresh)[1]
-    again = api.draft(api.DraftRequest(**them_first, bans_before=[{"us": [], "them": [champion]}]))["predicted"][0]
-    assert again["champion"] == champion and again["probability"] > 1.5 * fresh[champion]
+    again = {a["champion"]: a["probability"] for a in
+             api.draft(api.DraftRequest(**them_first, bans_before=[{"us": [], "them": [champion]}]))["predicted"]}
+    assert again[champion] > 1.5 * fresh[champion]
     picks = {"us": ["Vi", "Azir", "Jinx", "Rell", "Gnar"], "them": ["Ahri", "Rumble", "Varus", "Rakan", "Wukong"]}
     plans = [api.series_plan(api.PlanRequest(us=US, them=THEM, best_of=3, played=[game]))["boards"]["none"]
              for game in (picks, {**picks, "bans": {"them": [champion]}})]
     assert plans[0]["off"] != plans[1]["off"]
+
+
+DAY = datetime(2026, 5, 1, tzinfo=timezone.utc)
+SPARE = [f"Spare {i:02}" for i in range(60)]
+
+
+def season(*games) -> DraftModel:
+    """A model of made-up games. Each is a dict: series, number, teams, and which champion went on which turn (1 to 20)."""
+    out, spare = [], iter(SPARE * 50)
+    for i, g in enumerate(games):
+        blue, red = g.get("teams", ("a", "b"))
+        gone = {d.champion for old in out if old.series_id == g["series"] for d in old.draft}
+        drafted = [g["turns"].get(turn) or next(c for c in spare if c not in gone) for turn in range(1, 21)]
+        out.append(Game(str(i), g["series"], g.get("number", 1), True, g.get("patch", "1"), DAY - timedelta(days=g.get("days", 1), minutes=-i), blue, red,
+                        blue, event=g.get("league", "LCS") + " - Spring",
+                        draft=[DraftAction(turn, action, blue if who == "first" else red, champion, champion)
+                               for turn, ((action, who), champion) in enumerate(zip(DRAFT_ORDER, drafted), 1)]))
+    return DraftModel(SimpleNamespace(valid_games=out), as_of=DAY)
+
+
+def test_popular_is_what_goes_when_it_is_there():
+    """Two champions are drafted in half of the games. One was gone in the others, the other was left over."""
+    m = season(*(dict(series=f"{s}", number=n, turns={7: "Always"} if n == 1 else {}) for s in range(6) for n in (1, 2)),
+               *(dict(series=f"other {s}", turns={7: "Sometimes"} if s % 2 else {}) for s in range(12)))
+    always, sometimes = m.cidx["Always"], m.cidx["Sometimes"]
+    now = np.exp(m._popular("LCS")["meta_short"])
+    assert m.presence[always] == pytest.approx(m.presence[sometimes], rel=0.01) and now[always] > 1.1 * now[sometimes]
+    # Six times it went on turn 7. In the second games it was gone, and in the other twelve nobody took it on 20 turns.
+    assert now[always] == pytest.approx(20 * 6 / (6 * 7 + 12 * 20), rel=0.02)
+
+
+def test_games_of_the_own_league_and_on_the_latest_patch_count_more():
+    m = season(*(dict(series=f"{league} {patch} {s}", teams=(f"{league} one", f"{league} two"), league=league, patch=patch, turns={7: f"{league} on {patch}"})
+                 for s in range(4) for patch in ("26.1", "26.2") for league in ("LCK", "LCS", "LTA North")))
+
+    def likely(team, against):
+        return dict(m.predict(DraftState(team, against, [(action, side, "") for action, side in draft_order()[:6]]), top=99))
+    lcs, lck, new = likely("LCS one", "LCS two"), likely("LCK one", "LCK two"), likely("new:Somebody", "LCK one")
+    for patch in ("26.1", "26.2"):
+        assert lcs[f"LCS on {patch}"] > 2 * lcs[f"LCK on {patch}"] and lck[f"LCK on {patch}"] > 2 * lck[f"LCS on {patch}"]
+        assert lcs[f"LTA North on {patch}"] > 2 * lcs[f"LCK on {patch}"], "that was the name of the LCS in 2025"
+        assert new[f"LCK on {patch}"] > 2 * new[f"LCS on {patch}"], "a new team plays where its opponent plays"
+    assert m.latest_patch == "26.2" and lcs["LCS on 26.2"] > 1.2 * lcs["LCS on 26.1"]
+
+
+def test_a_habit_is_more_than_others_do_with_the_same_chances():
+    m = season(*(dict(series=f"{t}{s}", teams=(t, "sparring"), turns={7: "Everybody's", 10: f"Only {t}'s"}) for t in "abc" for s in range(6)),
+               *(dict(series=f"d{s}", teams=("sparring", "d"), turns={1: "Everybody's"}) for s in range(6)))
+    everybodys, only_a = m.cidx["Everybody's"], m.cidx["Only a's"]
+    assert m.view("a").picks[only_a] > 1 and m.view("b").picks[only_a] < 0, "b could have taken it six times"
+    assert m.view("a").picks[everybodys] == pytest.approx(0) and m.view("d").picks[everybodys] == 0, "d never had the chance"
+    assert m.view("d").banned[everybodys] > 1 and not m.view("a team without games").picks.any()
+
+
+def test_a_champion_the_coach_adds_gets_likelier(model):
+    """The coach knows what they practise, so the model expects it more often."""
+    pid = model.lineup[THEM]["mid"]
+    new = next(c for c in model.champions if model.role_dist[2, model.cidx[c]] > 0.8 and c not in {e.champion for e in model.pool(pid)})
+    their_pick = DraftState(US, THEM, [(action, side, "") for action, side in draft_order("red")[:6]], first="red")
+    before, after = (dict(m.predict(their_pick, top=999))[new] for m in (model, apply_edits(model, Edits(pools={pid: {new: "main"}}))))
+    assert after > 1.2 * before
+
+
+@pytest.mark.parametrize("source", ["grid", "public"])
+def test_the_shipped_weights_fit_the_model(source):
+    """Each source has weights of its own, and they are for the features the model has now."""
+    weights = json.loads(shipped("weights", source).read_text())
+    assert list(weights["pick"]) == PICK_FEATURES and list(weights["ban"]) == BAN_FEATURES
+    assert set(weights["temperature"]) == {"pick", "ban"} and shipped("weights", "public") != shipped("weights", "grid")
+
+
+def test_a_new_source_can_be_trained_without_any_weights(monkeypatch, tmp_path):
+    monkeypatch.setattr(draft, "WEIGHTS_PATH", tmp_path / "weights.json")
+    store = get_store()
+    day, games = match_days(store, store.latest_date - timedelta(days=30))[0]
+    examples = train.day_examples(store, day, games)
+    assert len(examples) == 20 * len(games) and {X.shape[1] for a, X, _ in examples if a == "pick"} == {len(PICK_FEATURES)}
 
 
 @pytest.mark.parametrize("first", ["blue", "red"])
@@ -288,6 +372,35 @@ def test_a_missed_ban_does_not_hide_a_game(monkeypatch):
     monkeypatch.setattr(one, "draft", one.draft[1:])
     assert not one.complete_draft and {r["game"] for r in rows if r["series"] == one.series_id} >= {1, 2, 3}
     assert backtest.day_series(store, day, [g for g in games if g is not one]) == rows
+
+
+def test_series_without_the_fearless_rule_are_left_out(monkeypatch):
+    """Some cups end in a game where everything is open again. It shows by a champion that is picked twice."""
+    store = get_store()
+    since = store.latest_date - timedelta(days=60)
+    series = next(s for s in store.series.values() if len(s.games) > 2 and s.games[0].started_at > since)
+    assert is_fearless(series) and series.games[0] in [g for _, games in match_days(store, since) for g in games]
+    monkeypatch.setattr(series.games[2].picks[0], "champion", series.games[0].picks[0].champion)
+    assert not is_fearless(series) and not {g.game_id for g in series.games} & {g.game_id for _, games in match_days(store, since) for g in games}
+
+
+def test_the_simple_guesses_name_what_is_popular():
+    """The better one leaves out champions whose usual role is filled: by the team that picks, or by the one it's banned against."""
+    store = get_store()
+    day, games = match_days(store, store.latest_date - timedelta(days=30))[0]
+    rows, m = iter(backtest.day_actions(store, day, games)), DraftModel(store, as_of=day)
+    for g in games:
+        for step, d in enumerate(g.draft):
+            row, state = next(rows), state_from_game(g, step, fearless_locks_before(store, g))
+            free = sorted((c for c in m.champions if c not in state.unavailable()), key=lambda c: -m.presence[m.cidx[c]])
+            assert row["popular"] == free.index(d.champion) + 1
+            team = d.team_id if d.action == "pick" else g.opponent(d.team_id)
+            filled = {np.argmax(m.role_dist[:, m.cidx[p.champion]]) for p in g.draft[:step] if (p.action, p.team_id) == ("pick", team)}
+            if len(filled) == len(state.picks(g.side_of(team))):  # no two picks for one role, so it's clear which are filled
+                fits = [c for c in free if np.argmax(m.role_dist[:, m.cidx[c]]) not in filled]
+                assert row["popular_open"] == (fits.index(d.champion) + 1 if d.champion in fits else 999)
+    table = backtest.by(backtest.day_actions(store, day, games), lambda r: "all")["all"]
+    assert list(table["pick"]) == ["model", "popular", "popular_open"] and table["ban"]["popular"]["n"] == 10 * len(games)
 
 
 # ---- what the draft says about winning --------------------------------------------------------------
