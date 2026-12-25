@@ -14,6 +14,10 @@ export interface Summary { named: Late; others: Late; took: number; took_normal:
 /** How far off it was, and the error of that: for the player it named, and over all five. */
 export interface Calls extends Summary { plans: number; series: number; gap: number; error: number; gap_all: number; error_all: number }
 
+/** How often the target is off comfort late in simulated series, with parts of the plan left out or changed. See parts.py. */
+export type PlanParts = { matchups: number; targets: number; runs: number }
+  & Record<'usual' | 'bans' | 'picks' | 'lean' | 'random' | 'reversed' | 'commit', { target: number; points: number; error: number }>
+
 /** What the other team's picks do to a player, measured on one record of real series. */
 export interface Measured {
   start: string
@@ -27,6 +31,7 @@ export interface Measured {
   placebo: Record<'theirs_or_not' | 'not_theirs' | 'taken_in_another_series', Effect>
   focus: { teams: number; happened: number; normal: number }
   calls: Calls
+  plan: Record<'3' | '5', PlanParts>
 }
 /** The licensed data first, which also has gold and positions. `public` is the check on matches it doesn't have. */
 export interface Evidence extends Measured {

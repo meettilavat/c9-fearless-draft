@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from fearless import evidence, meetings
 from fearless.api import app
-from fearless.config import ROLES
+from fearless.config import ROLES, shipped
 from fearless.data import Series, Store, get_store
 from fearless.draft import COMFORT_GAMES
 from fearless.walk import match_days
@@ -234,6 +234,10 @@ def test_published_evidence_backs_up_what_the_proof_page_says():
         theirs, other, elsewhere = (e["placebo"][k] for k in ("theirs_or_not", "not_theirs", "taken_in_another_series"))
         assert theirs["z"] > 5 and other["points"] < 2 * other["error"], "of the champions of their role, only the ones they know pushed them off comfort"
         assert elsewhere["points"] < 2 * elsewhere["error"], "nor did what the other team took from them in its last series"
+        for best_of, p in e["plan"].items():  # the picks do more than the bans, and going down the list matters
+            assert p["usual"]["target"] < p["bans"]["target"] < p["picks"]["target"] < p["lean"]["target"] < p["commit"]["target"], best_of
+            assert p["reversed"]["target"] < p["random"]["target"] < p["lean"]["target"], best_of
+        assert set(e["plan"]) == {"3", "5"}
         c = e["calls"]
         assert c["plans"] > 500 and abs(c["gap"]) < .03, "off comfort about as often as it says, also for the player it names"
         assert abs(e["pool_left_and_winning"]["z"]) < 2, "teams with more champions left didn't clearly win more"
@@ -258,3 +262,6 @@ def test_the_app_expected_too_much_at_worlds():
     worlds = client.get("/api/evidence").json()["public"]["worlds"]
     assert worlds["series"] == 26 and worlds["gap"] < 0, "too much for the players it named"
     assert worlds["gap_all"] < -2 * worlds["error_all"], "they stuck to what they knew more than it thought"
+    weights, checks = (json.loads(shipped(name, "public").read_text(encoding="utf-8")) for name in ("weights", "results"))
+    assert weights["trained_on"]["end"] == "2026-01-01" and checks["percentages"]["factor_until"] < "2026-10-15", "nothing was fitted to them"
+    assert weights["temperature"] == checks["percentages"]["factor"]

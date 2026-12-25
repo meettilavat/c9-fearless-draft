@@ -181,7 +181,7 @@ function Limits({ d, e }: { d: Results; e: Evidence }) {
     <section>
       <h2>What it can’t do</h2>
       <ul className="limits">
-        <li><b>Tell you who wins.</b> From team strength alone we call {pct(strength.accuracy)} of games right. Adding everything about the draft makes it {pct(draft.accuracy)}.</li>
+        <li><b>Tell you who wins.</b> From team strength alone we call {(100 * strength.accuracy).toFixed(1)}% of games right. Adding everything about the draft makes it {(100 * draft.accuracy).toFixed(1)}%.</li>
         <li><b>Promise that off comfort means beaten.</b> Weaker teams have more players off comfort, and they lose more. But from one game to the next in the same series, it made no clear difference to who won. It didn’t cost players gold either: {Math.abs(lane.gold)} after 15 minutes, where a typical gap is {lane.typical_gap}.</li>
         <li><b>Prove a plan before you try it.</b> What losing champions does to a player is measured. How many you can take by going after one is simulated, because nobody does it on purpose yet: the player hit hardest loses {e.focus.happened.toFixed(1)} a series, and drafts that aim at nobody give {e.focus.normal.toFixed(1)}.</li>
         <li><b>Tell you where their jungler will be.</b> We looked for habits on the map. A jungler changes far more from one game to the next than junglers differ from each other.</li>
@@ -192,8 +192,14 @@ function Limits({ d, e }: { d: Results; e: Evidence }) {
   )
 }
 
+const PARTS = [
+  ['usual', 'We draft as usual'], ['bans', 'Only the plan’s bans, one in each of these games'], ['picks', 'Only its picks, one in every game'], ['lean', 'The whole plan'],
+  ['random', 'The whole plan, but its champions in random order'], ['reversed', 'The whole plan, but from the other end of its list'], ['commit', 'All in: its picks, and three bans in each of these games'],
+] as const
+
 /** For people who want to dig. Each line says what it found, so it can stay closed. */
 function Closer({ e }: { e: Evidence }) {
+  const plan = e.public.plan['5']
   return (
     <section className="closer">
       <h2>A closer look</h2>
@@ -227,6 +233,19 @@ function Closer({ e }: { e: Evidence }) {
           <li>In every game the other team takes champions of a player’s role. Only the ones that player knows pushed them off comfort.</li>
           <li>The other team had taken some of their champions in its last series too, against somebody else. Those didn’t push them off comfort. So it isn’t about what the other team likes to play.</li>
         </ul>
+      </details>
+      <details>
+        <summary>A plan works because it picks one champion a game, in the right order</summary>
+        <p>
+          Nobody has played by one of these plans yet, so this comes from simulated series: a best of 5 between {plan.matchups} pairs of teams, drawn at
+          random, going after the two players where a plan does the most.
+        </p>
+        <table className="numbers">
+          <caption>How often the player we go after is off comfort in games 3 to 5</caption>
+          <tbody>
+            {PARTS.map(([key, name]) => <tr key={key}><th scope="row">{name}</th><td>{pct(plan[key].target)}</td></tr>)}
+          </tbody>
+        </table>
       </details>
       <details>
         <summary>The two records agree, and we chose what counts before we saw a result</summary>

@@ -73,7 +73,7 @@ function Game({ game: g }: { game: ReplayGame }) {
                           <Magnet name={p.champion} size={36} tip={`${p.champion}\n${p.player} had ${plural(p.games_before, 'stage game')} on it`} />
                           <span>
                             <b data-far={p.off || undefined}>{p.player}</b>
-                            <small>{p.off ? 'off comfort' : 'on comfort'}{p.said !== null && <span>forecast: {pct(p.said)} off</span>}</small>
+                            <small>{p.off ? 'off comfort' : 'on comfort'}{p.said !== null && <span>forecast {pct(p.said)}</span>}</small>
                           </span>
                         </span>
                       )}

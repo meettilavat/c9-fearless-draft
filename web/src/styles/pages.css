@@ -208,3 +208,9 @@ figcaption, .numbers caption { margin-bottom: 14px; text-align: left; font-weigh
 .who-played b[data-far] { background: var(--mark); box-shadow: 0 0 0 3px var(--mark); }
 .who-played small, .who-played small span { display: block; }
 @media (max-width: 980px) { .claim, .replay-body { grid-template-columns: minmax(0, 1fr); } .results.columns { columns: 1; } }
+@media (max-width: 640px) {
+  .who-played thead td { width: 66px; }
+  .who-played th, .who-played td { padding-right: 0; }
+  .who-played .picked { gap: 8px; }
+  .who-played .magnet { --size: 28px !important; }
+}

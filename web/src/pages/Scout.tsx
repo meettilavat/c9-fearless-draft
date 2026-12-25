@@ -46,7 +46,7 @@ function Standouts({ rep }: { rep: Report }) {
       )}
       {!rep.games ? <p>This is a new team, so there are no drafts to look at yet.</p>
         : !rep.standouts.some((s) => s.kind === 'draft') && (
-          <p>{rep.standouts.length ? 'Nothing about their drafts does.' : 'Nothing does.'} They pick and ban like other teams at the same events, so there’s no habit to count on.</p>
+          <p>{rep.standouts.length ? 'Nothing about their drafts does.' : 'Nothing does.'} Where they differ from other teams at the same events, it could still be chance.</p>
         )}
     </section>
   )

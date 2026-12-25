@@ -16,7 +16,8 @@ one source and writes its own file.
 4. Habit. Do teams already go after one player? Compared with simulated drafts in which nobody does.
 5. Calls. The player the plan would have named before every best of 3 and 5: were they off comfort as often as it said?
    Worlds 2026 stands on its own. The model was made from data that ended before it began, and never saw it.
-6. What we looked for and didn't find: fewer wins with players off comfort, more wins for the fuller pools, less gold in
+6. Plan. What does a plan do in simulated series, and which part of it does the work? See `parts.py`.
+7. What we looked for and didn't find: fewer wins with players off comfort, more wins for the fuller pools, less gold in
    lane, early habits on the map. Gold and positions aren't in the index, so that part reads the first minutes of every
    feed. Only GRID has those.
 
@@ -38,6 +39,7 @@ import numpy as np
 from compression import zstd
 
 from . import draft as dm
+from . import parts, rosters
 from .config import DATA_DIR, DEMO, ROLES, SOURCE, shipped
 from .data import Game, Series, Store, get_store
 from .index import read_csv
@@ -597,6 +599,9 @@ def main() -> None:
     if DEMO:
         print("These matches are made up, so the published evidence stays as it is.")
         return
+    out["plan"] = {str(best_of): parts.measure(rosters.live()[0], best_of, workers=WORKERS) for best_of in (5, 3)}
+    for best_of, found in out["plan"].items():
+        print(f"what a plan does in a best of {best_of}:", {k: v["target"] if isinstance(v, dict) else v for k, v in found.items()})
     if SOURCE == "grid":
         early = read_feeds()
         out |= {"gold_in_lane": gold_in_lane(store, early), "map_habits": map_habits(store, early)}

@@ -20,6 +20,7 @@
 .drafting .options li:not(:first-child) em, .drafting .options li:not(:first-child) .stroke::before { background: var(--frame); }
 .drafting .options li { transition: opacity .15s .12s; }
 .drafting .options li[inert] { opacity: .45; }
+.options .stroke b { line-height: 27px; } /* as everywhere, not like a champion's name */
 .options .same { font-size: 16px; color: var(--ink-2); }
 .options .wait { animation: late .2s .5s both; } /* a quick answer needs no word in between */
 @keyframes late { from { opacity: 0; } }

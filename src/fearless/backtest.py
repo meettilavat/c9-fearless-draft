@@ -36,6 +36,7 @@ from .winners import study
 
 
 WHO = ("model", "popular", "popular_open")
+WORLDS = datetime(2026, 10, 14, tzinfo=timezone.utc)  # it began the day after, and nothing is fitted to it, see evidence.py
 
 
 # ---- 1. draft actions ----------------------------------------------------------------------------
@@ -191,7 +192,8 @@ def run(since: str = "2026-01-01") -> dict:
     days = sorted({r["day"] for r in rows})
     early = [r for r in rows if r["day"] < days[len(days) // 2]]
     late = [r for r in rows if r["day"] >= days[len(days) // 2]]
-    first_half, season = heats(early), heats(rows)
+    season = [r for r in rows if r["day"] < WORLDS] or rows
+    first_half, factor = heats(early), heats(season)
 
     def shown(rs, heat):
         return reliability(top5_pairs(rs, heat), (.02, .05, .1, .15, .2, .3, .4, 1.01))
@@ -210,7 +212,7 @@ def run(since: str = "2026-01-01") -> dict:
         "percentages": {"raw": shown(late, {"pick": [1.0] * 3, "ban": [1.0] * 3}), "corrected": shown(late, first_half),
                         "by_game_number": {a: {name: shown([r for r in late if (r["action"], r["stage"]) == (a, stage)], first_half)
                                                for stage, name in enumerate(("1", "2", "3+"))} for a in ("pick", "ban")},
-                        "factor_first_half": first_half, "factor": season},
+                        "factor_first_half": first_half, "factor": factor, "factor_until": max(r["day"] for r in season).date().isoformat()},
         "series": series, "drain": drain, "winners": study(get_store(), since),
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
