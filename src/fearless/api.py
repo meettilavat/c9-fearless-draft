@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from collections import OrderedDict
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Literal
 
@@ -47,14 +47,20 @@ def meta():
     m, reported = rosters.live()
     teams = []
     for tid, lineup in m.lineup.items():
-        games = s.games_by_team.get(tid, [])
-        teams.append({"id": tid, "name": m.team_name(tid), "league": games[-1].league if games else "LCS",
+        games, league = s.games_by_team.get(tid, []), s.team_league(tid)
+        if tid not in reported:
+            # National teams have no league. In the public record, some teams only tried to get into one and some are gone.
+            # The licensed data ends at a different time in each league, so it can't tell.
+            lately = [g for g in games if g.league == league and "Promotion" not in g.event and s.latest_date - g.started_at < timedelta(days=200)]
+            if not league or (SOURCE == "public" and not lately):
+                continue
+        teams.append({"id": tid, "name": m.team_name(tid), "league": league or "LCS",
                       "games": len(games), "last_played": games[-1].started_at.date().isoformat() if games else None,
                       "roster": reported.get(tid),
                       "lineup": {r: {"id": lineup[r], "name": m.player_name.get(lineup[r], "?")} for r in ROLES if r in lineup}})
     # This season's teams first, then whoever played most recently.
     teams.sort(key=lambda t: (t["roster"] is None, -(datetime.fromisoformat(t["last_played"] or "2100-01-01").toordinal() // 60), t["name"]))
-    us = s.find_team("Cloud9 Kia") or teams[0]["id"]
+    us = s.find_team("Cloud9 Kia") or s.find_team("Cloud9") or teams[0]["id"]  # as each source calls them
     them = s.find_team("LYON") or next(t["id"] for t in teams if t["id"] != us)
     champions = [{"name": c, "roles": {r: round(float(m.role_dist[k, i]), 3) for k, r in enumerate(ROLES)},
                   "presence": round(float(m.presence[i]), 3), "games": m.meta_games[c], "wins": m.meta_wins[c]}

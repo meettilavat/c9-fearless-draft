@@ -1,14 +1,14 @@
-"""In-memory view of the draft index. Small enough (≈2k games) to load once and query in Python."""
+"""In-memory view of the draft index. Small enough (2,000 to 6,000 games) to load once and query in Python."""
 from __future__ import annotations
 
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import cached_property
 from pathlib import Path
 
-from .config import INDEX_PATH
+from .config import INDEX_PATH, PUBLIC_INDEX
 
 # Pro draft order for seq 1..20, written in terms of who picks first. Through 2025 that was always blue side.
 # Since 2026 ("First Selection") teams choose side and pick order separately, so red can pick first too.
@@ -19,6 +19,8 @@ DRAFT_ORDER: list[tuple[str, str]] = [
     ("ban", "second"), ("ban", "first"), ("ban", "second"), ("ban", "first"),
     ("pick", "second"), ("pick", "first"), ("pick", "first"), ("pick", "second"),
 ]
+# In 2025 the leagues of the Americas had other names.
+SAME_LEAGUE = {"LTA North": "LCS", "LTA South": "CBLOL"}
 
 
 def other(side: str) -> str:
@@ -138,6 +140,9 @@ class Series:
 
 class Store:
     def __init__(self, path: Path = INDEX_PATH):
+        if path == PUBLIC_INDEX:
+            from .leaguepedia import refresh
+            refresh()  # from the games that ship with the app
         if not path.exists():
             raise FileNotFoundError(f"Index not found at {path}. Run `uv run fearless-index` first.")
         db = sqlite3.connect(path)
@@ -176,6 +181,9 @@ class Store:
         for r in db.execute("SELECT game_id, clock_s, team_id, net_worth, kills, structures FROM snapshots"):
             if g := self.games.get(r[0]):
                 g.snapshots.append(tuple(r)[1:])
+        # (started_at, team_id, role, player_id, player_name, champion, won), oldest first. An index from before 2027 has none.
+        there = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'second_division'").fetchone()
+        self.second_division = [tuple(r) for r in db.execute("SELECT * FROM second_division")] if there else []
         db.close()
         for s in self.series.values():
             s.games.sort(key=lambda game: (game.number, game.started_at))
@@ -202,8 +210,12 @@ class Store:
         return self.valid_games[-1].started_at
 
     def team_league(self, team_id: str) -> str:
-        games = self.games_by_team.get(team_id) or []
-        return games[-1].league if games else ""
+        """The league a team plays in at home: where it played most in the year up to its last game, which may have been at
+        Worlds. A team that only came to a cup or two has none."""
+        games = self.games_by_team.get(team_id, [])
+        year = [SAME_LEAGUE.get(g.league, g.league) for g in games if g.started_at > games[-1].started_at - timedelta(days=365)]
+        league, played = Counter(year).most_common(1)[0] if year else ("", 0)
+        return league if played >= 12 else ""  # fewer than any league has in a season
 
     def find_team(self, name: str) -> str | None:
         name = name.lower()

@@ -20,7 +20,7 @@ from pathlib import Path
 
 from compression import zstd
 
-from .config import DATA_DIR, INDEX_PATH
+from .config import DATA_DIR, GRID_INDEX, INDEX_PATH, SOURCE
 from .roles import PlayerGame, holdout_accuracy, infer_roles
 
 FORMAT_RE = re.compile(r'"format"\s*:\s*"(best-of-\d+)"')
@@ -55,6 +55,9 @@ CREATE TABLE objectives (
 );
 CREATE TABLE snapshots (
     game_id TEXT, clock_s INTEGER, team_id TEXT, net_worth INTEGER, kills INTEGER, structures INTEGER
+);
+CREATE TABLE second_division (  -- only in the public record: what newcomers played before, see rosters.py
+    started_at TEXT, team_id TEXT, role TEXT, player_id TEXT, player_name TEXT, champion TEXT, won INTEGER
 );
 CREATE TABLE teams (team_id TEXT PRIMARY KEY, name TEXT, other_names TEXT);
 CREATE TABLE champions (champion_id TEXT PRIMARY KEY, name TEXT);
@@ -294,7 +297,7 @@ def report(db: sqlite3.Connection) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data-dir", type=Path, default=DATA_DIR)
-    ap.add_argument("--out", type=Path, default=INDEX_PATH)
+    ap.add_argument("--out", type=Path, default=INDEX_PATH if SOURCE == "grid" else GRID_INDEX)
     ap.add_argument("--workers", type=int, default=None)
     args = ap.parse_args()
     print(f"Indexing {args.data_dir} -> {args.out}")

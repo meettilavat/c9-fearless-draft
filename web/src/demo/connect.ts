@@ -37,7 +37,7 @@ worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
 }
 worker.onerror = () => giveUp() // the browser can't even start the worker
 
-send({ kit: { ...kit, pyodide: here(kit.pyodide), library: here(kit.library), packages: here(kit.packages), code: here(kit.code), league: here(kit.league) } })
+send({ kit: { ...kit, pyodide: here(kit.pyodide), library: here(kit.library), packages: here(kit.packages), code: here(kit.code), matches: here(kit.matches) } })
 void Promise.all(kit.files.map(download)).then(
   () => status.stage === 'download' && change({ stage: 'start' }),
   () => giveUp('offline'),

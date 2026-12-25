@@ -79,7 +79,7 @@ def test_every_endpoint_has_a_request_to_try_it_with():
 
 
 def test_the_scouting_queries_agree_with_the_app():
-    queries = re.findall(r"^(?:WITH|SELECT)\b.*?;$", read("sql/scouting.sql"), re.M | re.S)
+    queries = re.findall(r"^(?:WITH|SELECT)\b.*?;$", read("sql/scouting.sql").replace("LYON", "Kestrel Point"), re.M | re.S)
     with closing(sqlite3.connect(INDEX_PATH)) as db:
         pools, by_game, fallbacks, bans, sides = (db.execute(q).fetchall() for q in queries)
     kestrel = next(t["id"] for t in api.meta()["teams"] if t["name"] == "Kestrel Point")

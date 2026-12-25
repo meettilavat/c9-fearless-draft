@@ -10,13 +10,13 @@
       <jdbc-url>jdbc:sqlite:file:$PROJECT_DIR$/data/index.sqlite?mode=ro</jdbc-url>
       <working-dir>$ProjectFileDir$</working-dir>
     </data-source>
-    <data-source source="LOCAL" name="Made-up league" uuid="ff8d7019-1acf-49ff-ba97-10f52d82b80f">
+    <data-source source="LOCAL" name="Public record" uuid="ff8d7019-1acf-49ff-ba97-10f52d82b80f">
       <driver-ref>sqlite.xerial</driver-ref>
       <synchronize>true</synchronize>
       <configured-by-url>true</configured-by-url>
-      <remarks>Invented teams and matches, read only. Made by the first start of: uv run fearless demo</remarks>
+      <remarks>Pro matches since 2025 from Leaguepedia, read only. Made by the first start of: uv run fearless demo</remarks>
       <jdbc-driver>org.sqlite.JDBC</jdbc-driver>
-      <jdbc-url>jdbc:sqlite:file:$PROJECT_DIR$/data/demo.sqlite?mode=ro</jdbc-url>
+      <jdbc-url>jdbc:sqlite:file:$PROJECT_DIR$/data/public.sqlite?mode=ro</jdbc-url>
       <working-dir>$ProjectFileDir$</working-dir>
     </data-source>
   </component>
