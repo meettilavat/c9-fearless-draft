@@ -55,7 +55,7 @@ function Standouts({ rep }: { rep: Report }) {
 // ---- players -----------------------------------------------------------------------------------------
 
 function Players({ rep }: { rep: Report }) {
-  const { editPlayer } = useApp()
+  const { edits, editPlayer } = useApp()
   const { roster } = rep
   return (
     <section>
@@ -71,8 +71,8 @@ function Players({ rep }: { rep: Report }) {
             {p.champions.length ? (
               <div className="counts">
                 {p.champions.map((c) => (
-                  <Magnet key={c.champion} name={c.champion} size={40} count={c.games || undefined}
-                    tip={`${c.champion}\n${c.games ? plural(c.games, 'stage game') : 'Added by you'}${c.wins ? `, ${c.wins} won` : ''}`} />
+                  <Magnet key={c.champion} name={c.champion} size={40} count={c.games || undefined} gone={edits.disabled?.includes(c.champion)}
+                    tip={`${c.champion}\n${c.games ? plural(c.games, 'stage game') : 'Added by you'}${c.wins ? `, ${c.wins} won` : ''}${edits.disabled?.includes(c.champion) ? '\nDisabled' : ''}`} />
                 ))}
                 <Names rows={p.champions} />
               </div>
