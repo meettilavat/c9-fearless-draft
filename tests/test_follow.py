@@ -2,6 +2,7 @@
 import asyncio
 import json
 from compression import zstd
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -232,7 +233,15 @@ def test_the_plan_is_ready_when_a_draft_ends():
     gone = {d.champion for d in SHORT.games[0].draft if d.action == "pick"}
     full = planner.plan(watch.model, SHORT.team1, SHORT.team2, 3, 1, gone, past_bans=bans_before(STORE, SHORT.games[1]))
     assert plan["targets"] == full["targets"] and plan["late"] == [2, 3] and set(plan["ours"]) <= set(ROLES)
-    assert plan["take"] == full["boards"][f"{full['targets'][0]['role']}:lean"]["take"][0] and not gone & {c for c, _ in plan["take"]}
+    assert full["targets"][0]["order"] and not gone & {c["champion"] for t in plan["targets"] for c in t["order"]}
+
+
+def test_a_series_that_begins_early_knows_nothing_of_its_own_day(monkeypatch):
+    """Some series are scheduled for midnight and begin before it. The model must not have seen their first game."""
+    midnight = max(SHORT.games[0].started_at + timedelta(hours=1), SHORT.scheduled).replace(hour=0, minute=0, second=0) + timedelta(days=1)
+    monkeypatch.setattr(STORE.series[SHORT.series_id], "scheduled", midnight)
+    watch = follow.Watch(STORE, SHORT.series_id, read(follow.source(STORE, SHORT.series_id)), SHORT.team1, None)
+    assert max(g.started_at for g in watch.model.games) < SHORT.games[0].started_at
 
 
 def test_a_correction_goes_back_a_step(quick):
