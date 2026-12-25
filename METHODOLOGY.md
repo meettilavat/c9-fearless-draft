@@ -66,24 +66,41 @@ factor for picks and one for bans softens the percentages the app shows. It neve
 probabilities, picked champions are locked, and the next game starts from what's left. First pick in the next game is
 given to each team half of the time unless the coach has set it, and alternates after that.
 
-`planner.py` then compares ways for us to draft:
+`planner.py` drafts the series as usual first. Then it plays it again for every opposing player we could go after, with a
+plan that people can follow:
 
-- **Normally**, as the model says we would.
-- **Lean in** on one player: champions from their comfort pool become about 2.7 times as likely for us.
-- **Go all in**: about 7.4 times as likely.
+- **One pick per game.** In each game we take one champion from the target's comfort pool that one of our players is
+  comfortable on too. The list starts with those the target would fall back on most in the late games. If one is gone, we
+  take the next. Champions that ours have hardly played come last, and those that none of ours plays are left to the bans.
+- **Bans once the pool is thin.** From game 3 on (game 2 in a best of three) we ban one of their champions per game if we
+  **lean in**, and three if we **go all in**.
+- Everything else is drafted the way the model says we would.
 
-The extra weight goes on our picks in every game, and on our bans only from game 3 (game 2 in a best of three). Every
-choice is played out 2,000 times with the same luck, so the differences between choices are clearer than each number
-alone. For every game it reports how often each player ends up off comfort, how many comfort champions they have left,
-and what they most likely play, for both teams. The cost to our own players is on the same page. A plan for a best of five
-is about 20,000 simulated series, or two million picks and bans, and takes well under a second.
+The simulation does exactly that, so what the page tells a coach to do is what was measured. Every plan is played out 2,000
+times with the same luck, so the differences between plans are clearer than each number alone. For every game the app shows
+how often each player ends up off comfort, how many comfort champions they have left and what they most likely play, for
+both teams. If a plan costs our own players something, it says so. For a best of five that's 22,000 simulated series, or
+about two million picks and bans, and it takes less than a second.
+
+**What the plan does, and what in it does it.** We took 48 players in 23 random pairs of teams and played a best of five
+with each of these plans. The differences between them have an error of 0.4 to 1.8 points.
+
+| What we do | The target is off comfort in games 3 to 5 |
+|---|---|
+| Draft as usual | 42% |
+| Only the bans, one per late game | 50% |
+| Only the picks, one per game | 59% |
+| Both: we **lean in** | **66%** |
+| Both, but with the list in random order | 56% |
+| Both, but from the other end of the list | 51% |
+| The picks and three bans per late game: we **go all in** | **78%** |
+
+So it matters which champion goes first. The plans cost our own side nothing: our players are off comfort about 2 points
+less often, because the list has champions they know well. In a best of three, leaning in takes the target from 37% to 55%
+in games 2 and 3, and going all in to 67%.
 
 A champion the coach puts in the plan is taken at the first chance about 95% of the time, as long as it's free and fits
 an open role.
-
-**What one pick is worth.** `practice.py` also answers which of the target's champions to take first. We take none of
-them in the next game, apart from one, and compare that with taking none at all. The difference is how much more often the
-target is off comfort late in the series. It is only shown when it's clearly more than the noise.
 
 **What to practice.** The same file turns the plan around. Each of our own players becomes the opponent's target in turn.
 Then the player gets one more champion, as if a coach had marked it ready, and the series is played again with the same
@@ -256,8 +273,14 @@ win probability.
 - **Advice on side or pick order as an edge.** The team picking first won 51% of games in 2026 and blue side won 54%.
   With team strength accounted for, neither is clearly different from chance in that season. The app lists which
   champions pick order changes for us and leaves the odds out of it.
-- **Aiming early bans at the target.** It made no difference in the simulations compared with starting in game 3, so
-  early bans stay with that game's threats.
+- **Aiming early bans at the target.** A banned champion is back in the next game. In the simulations, bans at the target from
+  game 1 on did one point less than from game 3 on, and three points less if we go all in. So early bans stay with that
+  game's threats.
+- **A vague lean.** At first the simulated team only liked the target's champions better, 2.7 or 7.4 times as much. That
+  number meant nothing to a coach, and the page then named picks and bans that the simulation hadn't made. Now both follow
+  the same list.
+- **Several of their champions in one game.** It pushes the target further, but our own players paid for it with 9 points
+  more games off comfort.
 - **Practising what everybody plays.** It sounds safe and helps least. In the simulations the best champion to add is
   picked or banned in 20 to 40% of games. The most popular ones are gone or banned by the time they'd be needed.
 - **Weights from newer games.** Training on late 2025 only, or adding early 2026, moved the top 5 for the rest of 2026

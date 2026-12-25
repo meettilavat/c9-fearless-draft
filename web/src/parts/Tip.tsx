@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-/** One tooltip for the whole app. Any element with data-tip="Value\nWhat it is" shows it on hover and on focus. */
+/** One tooltip for the whole app. Any element with data-tip="Value\nWhat it is" shows it on hover, on focus and on a tap that does nothing else. */
 export function Tip() {
   const [at, setAt] = useState<{ text: string; box: DOMRect } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -11,7 +11,9 @@ export function Tip() {
       setAt(el && text ? { text, box: el.getBoundingClientRect() } : null)
     }
     const hide = () => setAt(null)
-    const events: [string, (e: Event) => void][] = [['pointerover', show], ['focusin', show], ['focusout', hide], ['scroll', hide], ['pointerdown', hide]]
+    const press = (e: Event) => ((e as PointerEvent).pointerType === 'touch' && !(e.target as Element).closest('button, a, label') ? show : hide)(e)
+    const own = (fn: (e: Event) => void) => (e: Event) => (e.target as Element).closest('[data-tip]') && fn(e) // a tap also moves the focus between other things
+    const events: [string, (e: Event) => void][] = [['pointerover', show], ['focusin', own(show)], ['focusout', own(hide)], ['scroll', hide], ['pointerdown', press]]
     events.forEach(([name, fn]) => document.addEventListener(name, fn, true))
     return () => events.forEach(([name, fn]) => document.removeEventListener(name, fn, true))
   }, [])

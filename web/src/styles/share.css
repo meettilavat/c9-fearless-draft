@@ -4,10 +4,14 @@
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 22px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--board); }
 .strip p { flex: 1 1 340px; }
 
-/* what happened after a click on one of the share buttons */
-.files [role='status'], .files textarea { width: 0; min-width: 100%; font-size: 14px; } /* no wider than the buttons, so they stay where they are */
-.files [role='status'] { color: var(--ink-2); }
-.files [role='status']:empty { position: absolute; }
+/* the ways to share a plan, and what happened after a click on one */
+.menu { position: relative; }
+.menu .popover { left: auto; right: 0; width: max-content; padding: 6px; }
+.menu .popover button { display: block; width: 100%; padding: 7px 14px; border: 0; background: none; text-align: left; }
+.menu .popover button:hover { background: var(--mark); }
+.menu .said { display: grid; gap: 8px; width: 300px; padding: 10px 14px; font-size: 15px; }
+.menu textarea { width: 100%; font-size: 14px; }
+@media (max-width: 640px) { .menu .popover { left: -72px; right: auto; } }
 
 /* paste pools */
 textarea { padding: 9px 11px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--board); color: inherit; font: inherit; font-size: 15px; line-height: 1.45; resize: vertical; }

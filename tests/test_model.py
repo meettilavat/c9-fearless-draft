@@ -300,13 +300,33 @@ def test_the_simulator_goes_on_from_a_draft_that_has_started(model, steps):
         simulate(model, US, THEM, 3, 40, drafted=drafted[:steps])
 
 
+def test_the_simulator_goes_down_a_list(model):
+    """It takes the first one that is free, and as many as we want, even if they fit different roles."""
+    def favourite(role):
+        return max(range(len(model.champions)), key=lambda i: model.presence[i] * (model.role_dist[ROLES.index(role), i] > 0.9))
+    three = [favourite(role) for role in ("top", "mid", "bot")]
+    top, mid, bot = (model.champions[i] for i in three)
+
+    def play(**want):
+        sim = simulate(model, US, THEM, 1, 600, lean=planner.make_lean(model, [0], {0: want}))
+        have, banned = ([(drafted[0, 0] == i).any(1) for i in three] for drafted in (sim.played, sim.bans))
+        return have, banned, [((sim.played[1, 0] == i) | (sim.bans[1, 0] == i)).any(1) for i in three]
+    (a, b, _), banned, (a_gone, b_gone, _) = play(theirs=[top], **{"else": [mid]})
+    assert a[~a_gone].mean() > 0.9 and b[a_gone & ~b_gone].mean() > 0.8 and not banned[0].any(), "we don't ban what we mean to pick"
+    (both, also, _), _, gone = play(pick=[top, mid])
+    assert (both & also)[~(gone[0] | gone[1])].mean() > 0.9 and (a & b)[~(a_gone | b_gone)].mean() < 0.5
+    for most in (1, 2):
+        _, banned, _ = play(deny=[top, mid, bot], bans=most)
+        assert [x.mean() > 0.6 for x in banned] == [True, most > 1, False]
+
+
 def test_plans_with_one_seed_meet_the_same_luck(model):
     """Fewer runs are the first of the same runs, and a change to game 2 leaves game 1 as it was."""
     a, b = BLOCK + 10, BLOCK + 30
     few, many, other = (simulate(model, US, THEM, 2, runs, seed=seed, first="us").played
                         for runs, seed in ((a, 7), (b, 7), (b, 8)))
     assert (few == many[:, :, :a]).all() and (many != other).any()
-    later = planner.make_lean(model, THEM, [0, 1], 5, wants={1: {"ban": ["Vi"]}})
+    later = planner.make_lean(model, [0, 1], {1: {"ban": ["Vi"]}})
     changed = simulate(model, US, THEM, 2, b, seed=7, first="us", lean=later).played
     assert (changed[:, 0] == many[:, 0]).all() and (changed[:, 1] != many[:, 1]).any()
 
@@ -325,40 +345,49 @@ def test_plan_covers_the_rest_of_the_series(model):
     gain = [t["lean"] - t["normal"] + 0.1 * t["lean"] for t in p["targets"]]
     assert gain == sorted(gain, reverse=True)
     for t in p["targets"]:
-        board = p["boards"][f"{t['role']}:lean"]
+        board, order = p["boards"][f"{t['role']}:lean"], [c["champion"] for c in t["order"]]
         pool = {c["champion"] for c in p["teams"][1]["players"][ROLES.index(t["role"])]["champions"]}
-        assert np.shape(board["off"]) == (2, 3, 5) and {c for row in board["take"] for c, _ in row} <= pool - {"Ahri"}
+        assert np.shape(board["off"]) == (2, 3, 5) and set(order) <= pool - {"Ahri"}
+        assert [c for row in board["take"] for c, _ in row] == order[:3], "one per game, none twice"
+        for g, bans in enumerate(board["ban"]):
+            assert len(bans) == 3 and not {c for c, _ in bans} & set(order[:g + 1]), "no ban for a champion we take ourselves"
+            assert bans[0][0] in pool and {c for c, _ in p["boards"][f"{t['role']}:commit"]["ban"][g]} <= pool
 
 
-@pytest.mark.parametrize(("best_of", "late"), [(1, [1]), (3, [2, 3]), (5, [3, 4, 5])])
-def test_late_games(model, best_of, late):
-    p = planner.plan(model, US, THEM, best_of=best_of, runs=40)
-    assert p["late"] == late and len(p["boards"]["none"]["off"][0]) == best_of
+def test_one_of_their_champions_per_game():
+    pool = [{"champion": c, "can": c != "N", "comfort": c != "D"} for c in "ANBDC"]  # nobody of ours plays N, and D only a little
+    assert [x["champion"] for x in planner.take_order(pool)] == ["A", "B", "C", "D"]
+    plan = planner.one_per_game(pool, [1, 2, 3, 4], 5, "commit", {1: {"pick": ["X"], "ban": ["A"]}, 3: {"pick": ["C", "Y"], "ban": []}})
+    assert [plan[g]["theirs"] for g in plan] == [["B"], ["A"], ["C"], ["D"]], "around what the coach has planned"
+    assert [plan[g]["pick"] for g in plan] == [["X"], [], ["Y"], []] and plan[1]["ban"] == ["A"]
+    assert [plan[g]["else"] for g in plan] == [["D"], ["B", "D"], ["D", "A", "B"], ["A", "B"]]
+    assert [plan[g]["deny"] for g in plan] == [[], ["N", "B", "D", "C"], ["A", "N", "B", "D"], ["A", "N", "B", "C"]], "from game 3 on"
+    assert {want["bans"] for want in plan.values()} == {planner.STRENGTH["commit"]}
+    assert planner.one_per_game([], [0], 5)[0]["theirs"] == []
 
 
-def test_the_plan_does_not_need_threads(model, monkeypatch):
-    """The browser demo runs where no thread can start."""
-    with_threads = planner.plan(model, US, THEM, best_of=3, runs=60)
+def test_we_take_what_they_fall_back_on_late_and_can_play_ourselves(model):
+    p = planner.plan(model, US, THEM, runs=400)
+    for t in p["targets"]:
+        order = [(not c["comfort"], -c["late"]) for c in t["order"]]
+        assert order == sorted(order) and all(c["can"] and c["comfort"] is (c["stage_games"] >= COMFORT_GAMES) for c in t["order"])
+    ready = Edits(lineups={US: {"top": "new:Somebody"}})
+    unsure = planner.plan(apply_edits(model, ready), US, THEM, runs=40)["targets"]
+    theirs = next(t for t in unsure if t["role"] == "top")["order"]
+    assert {c["can"] for c in theirs if c["player"] == "Somebody"} == {None}, "we only say we don't know when we don't"
 
-    def refuse(thread):
-        raise RuntimeError("can't start new thread")
-    monkeypatch.setattr("threading.Thread.start", refuse)
-    assert planner.plan(model, US, THEM, best_of=3, runs=60) == with_threads
 
-
-def test_the_coachs_own_picks_end_up_in_the_plan(model):
-    """Even a champion nobody plays, and without giving a second mid laner to another role."""
-    mids = [c for c in model.champions if model.role_dist[2, model.cidx[c]] > 0.9]
-    rare = min(mids, key=lambda c: model.presence[model.cidx[c]])
-    top = max(mids, key=lambda c: model.presence[model.cidx[c]])
-    lean = planner.make_lean(model, THEM, [0, 1], 5, wants={0: {"pick": [rare]}, 1: {"pick": [rare, top], "ban": ["Vi"]}})
-    sim = simulate(model, US, THEM, 2, 300, lean=lean)
-    rare, top, vi = (model.cidx[c] for c in (rare, top, "Vi"))
-    got_it, again = ((game == rare).any(1) for game in sim.played[0])
-    assert got_it.mean() > 0.9 and not (got_it & again).any(), "picked in game 1, so gone in game 2"
-    assert (sim.bans[0, 1] == vi).any(1).mean() > 0.6
-    both = simulate(model, US, THEM, 1, 300, lean=planner.make_lean(model, THEM, [0], 5, wants={0: {"pick": [mids[0], mids[1]]}})).played[0, 0]
-    assert ((both == model.cidx[mids[0]]).any(1) & (both == model.cidx[mids[1]]).any(1)).mean() < 0.1
+def test_the_order_matters(model):
+    """The same plan with their champions from the other end does less. And neither costs our own players much."""
+    p, late, usual = planner.plan(model, US, THEM, runs=1000), [2, 3, 4], simulate(model, US, THEM, 5, 1000, seed=11)
+    gain = []
+    for t in p["targets"]:
+        pool = planner.theirs(model, US, THEM, t["role"], usual, late, set())
+        plan = planner.one_per_game(pool[::-1], list(range(5)), 5)
+        other = simulate(model, US, THEM, 5, 1000, seed=11, lean=planner.make_lean(model, list(range(5)), plan))
+        gain.append(t["lean"] - off_comfort(model, THEM, other.played[1])[late][..., ROLES.index(t["role"])].mean())
+        assert t["normal"] + 0.05 < t["lean"] < t["commit"] and t["cost"]["lean"] < 0.05
+    assert np.mean(gain) > 0.03
 
 
 # ---- the checks on real series ------------------------------------------------------------------------
