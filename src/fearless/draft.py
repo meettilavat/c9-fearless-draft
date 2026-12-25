@@ -170,6 +170,7 @@ class DraftModel:
         self.weights = weights or load_weights()
         self.names: dict[str, str] = {}  # display names of teams that are not in the data
         self.edited: set[str] = set()  # players whose champion pool was entered or changed by hand
+        self.disabled: frozenset[str] = frozenset()  # champions nobody can pick or ban at the moment
         self._meta: dict[str, dict[str, np.ndarray]] = {}  # by league, see _popular()
         self._views: dict[str, TeamView] = {}
         self._scores: dict[tuple[str, str, str], Scores] = {}
@@ -325,6 +326,32 @@ class DraftModel:
         m._views, m._scores = {}, {}
         return m
 
+    def with_champions(self, new: Mapping[str, Iterable[str]], disabled: Iterable[str] = ()) -> DraftModel:
+        """A light copy that also knows champions nobody has brought to stage, and never picks or bans the disabled ones.
+
+        `new` gives the roles of each new champion: those of the players who have it. Its other features say what we know,
+        which is that no team has used it. So teams rarely go for it by themselves, and a coach who wants it has to plan it.
+        """
+        roles = {c: set(r) for c, r in new.items() if c not in self.cidx}
+        disabled = self.disabled.union(disabled)
+        if not roles and disabled == self.disabled:
+            return self
+        m, k = copy.copy(self), len(roles)
+        m.champions = [*self.champions, *roles]
+        m.cidx = {c: i for i, c in enumerate(m.champions)}
+        plays = np.array([[role in r for r in roles.values()] for role in ROLES], dtype=float)
+        m.role_dist = np.hstack([self.role_dist, plays / plays.sum(0)])
+        m._take_turns()
+        m.presence = np.pad(self.presence, (0, k))
+        # A missed ban in a simulated draft counts as a ban of the rarest champion, and that mustn't be one of these.
+        m.presence_long = np.pad(self.presence_long, (0, k), constant_values=self.presence_long.min())
+        m._affinity = np.pad(self._affinity, ((0, 0), (0, k)))
+        m._fate = np.pad(self._fate, ((0, 0), (0, k)), constant_values=LEFT)  # it was there in every game, and nobody took it
+        m._role_share = np.pad(self._role_share, ((0, 0), (0, k)))
+        m.disabled = disabled
+        m._meta, m._views, m._scores = {}, {}, {}
+        return m
+
     def view(self, team: str) -> TeamView:
         if team not in self._views:
             games, recent = np.zeros((2, 5, len(self.champions)))
@@ -420,8 +447,10 @@ class DraftModel:
                 return sum((w[k] * v for k, v in columns.items()), nothing)
             if len(self._scores) > 100:
                 self._scores.clear()
+            own_roles = total(self._fixed(action, me, opp)) + total(self._by_own_roles(action, me, OPEN_ROLES))
+            own_roles[:, [self.cidx[c] for c in self.disabled if c in self.cidx]] = -np.inf  # never picked, never banned
             found = self._scores[key] = Scores(
-                own_roles=total(self._fixed(action, me, opp)) + total(self._by_own_roles(action, me, OPEN_ROLES)),
+                own_roles=own_roles,
                 their_roles=np.broadcast_to(total(self._by_their_roles(action, opp, OPEN_ROLES)), (2, 32, len(nothing))),
                 moment=w["slot_affinity"] * self._affinity, opening=total(self._opening(action, me)),
                 own_ban=w["series_own_ban"], their_ban=w["series_opp_ban"])

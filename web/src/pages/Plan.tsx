@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import { ROLES, useQuery, type Board, type Gain, type Kind, type PlanData, type Player, type Role, type Strength, type Target, type Who } from '../lib/api'
+import { useLeftOut } from '../lib/champions'
 import { gameRange, inWords, month, pct, plural, roleName, sentence } from '../lib/format'
 import { aimOf, planRequest, playedGames, useApp, type Aim } from '../lib/series'
-import { and, ifGone } from '../lib/share'
+import { and, ifGone, nobodyCan } from '../lib/share'
 import { vars } from '../lib/style'
 import { ChampionPicker, Choice, Fresh, Stroke } from '../parts/controls'
+import { Disabled } from '../parts/Disabled'
 import { Files } from '../parts/Files'
 import { Magnet } from '../parts/Magnet'
 
@@ -42,12 +44,13 @@ export function Plan() {
 }
 
 function Loaded({ plan, played }: { plan: PlanData; played: number }) {
-  const { series, us, them } = useApp()
+  const { series, edits, us, them } = useApp()
   const target = aimOf(series, plan)
   const board = plan.boards[target ? `${target.role}:${target.strength}` : 'none']
   return (
     <>
       <h1 className="paper">{us.name} against {them.name}, best of {plan.best_of}</h1>
+      {edits.disabled && <p className="paper">{nobodyCan(edits.disabled)}</p>}
       <div className="aim">
         <Targets plan={plan} aim={target} />
         <Call plan={plan} target={target && plan.targets.find((t) => t.role === target.role)!} strength={target?.strength ?? 'lean'} />
@@ -172,7 +175,10 @@ function OnePerGame({ plan, target, strength }: { plan: PlanData; target: Target
           </p>
         </div>
       ) : (
-        <p>None of our players has played one of {name}’s champions on stage, so only bans can take them away.</p>
+        <p>
+          {target.order.length ? `Our own plan leaves us none of ${name}’s champions to pick` : `None of our players has played one of ${name}’s champions on stage`}, so
+          only bans can take them away.
+        </p>
       )}
       <p>
         {sentence(single ? bans : early ? `from game ${plan.late[0]} on, ${bans}` : `in every game, ${bans}`)}.
@@ -206,6 +212,7 @@ function PickOrder({ plan, next }: { plan: PlanData; next: number }) {
           )}
         </>
       )}
+      <Disabled />
     </section>
   )
 }
@@ -213,7 +220,7 @@ function PickOrder({ plan, next }: { plan: PlanData; next: number }) {
 // ---- the sheet: game by game ---------------------------------------------------------------------------
 
 function Sheet({ plan, board, target }: { plan: PlanData; board: Board; target: Role | null }) {
-  const { us, them, pastePools } = useApp()
+  const { us, them, edits, pastePools } = useApp()
   const [side, setSide] = useState<Who>('them')
   const [all, setAll] = useState(false)
   const t = side === 'us' ? 0 : 1
@@ -269,7 +276,7 @@ function Sheet({ plan, board, target }: { plan: PlanData; board: Board; target: 
         </table>
       </div>
       <p className="hint">
-        The bars show how often a player ends up on a champion outside their comfort pool. A struck magnet is a comfort champion that is most likely
+        The bars show how often a player ends up on a champion outside their comfort pool. A struck magnet is a comfort champion that is {edits.disabled && 'disabled, or '}most likely
         gone before that game starts. From {plan.runs.toLocaleString('en-US')} simulated series between {us.name} and {them.name}, with both teams drafting the way they and their players have on stage.
         {!target && ' No target is set, so this is what happens if we draft normally.'}
       </p>
@@ -289,6 +296,7 @@ function PlayerHead({ player, team }: { player: Player; team: string }) {
 }
 
 function PoolCell({ player, board, team, r, g, game }: { player: Player; board: Board; team: number; r: number; g: number; game: number }) {
+  const { edits } = useApp()
   const total = player.champions.length
   const chance = board.gone_by[team][r]
   const nGone = Math.round(total - board.left[team][g][r])
@@ -302,7 +310,7 @@ function PoolCell({ player, board, team, r, g, game }: { player: Player; board: 
       <span className="pool">
         {player.champions.map((c) => (
           <Magnet key={c.champion} name={c.champion} size={26} gone={gone.has(c.champion)} order={game}
-            tip={`${c.champion}\n${c.games ? plural(c.games, 'stage game') : 'Added by you'}\n${chance[c.champion][g] ? `${pct(chance[c.champion][g])} gone before game ${game}` : 'Still there'}`} />
+            tip={`${c.champion}\n${c.games ? plural(c.games, 'stage game') : 'Added by you'}\n${edits.disabled?.includes(c.champion) ? 'Disabled' : chance[c.champion][g] ? `${pct(chance[c.champion][g])} gone before game ${game}` : 'Still there'}`} />
         ))}
       </span>
     </td>
@@ -324,22 +332,30 @@ interface Idea { champion: string; why: string }
 
 /** Champions in the plan for one game: the coach's own first (highlighted), then what the simulation suggests. */
 function Wants({ game, kind, ideas }: { game: number; kind: Kind; ideas: Idea[] }) {
-  const { series, dispatch } = useApp()
+  const { series, edits, dispatch } = useApp()
+  const leftOut = useLeftOut()
   const [adding, setAdding] = useState(false)
   const mine = series.wants[game]?.[kind] ?? []
   const toggle = (champion: string) => dispatch({ type: 'want', game, kind, champion })
   const rest = ideas.filter((i) => !mine.includes(i.champion))
+  const live = [...mine.filter((c) => !leftOut(c)), ...rest.map((i) => i.champion)]
   return (
     <div className="wants">
-      {mine.map((c) => <Magnet key={c} name={c} size={36} planned label={`Take ${c} out of the plan for game ${game}`} tip={`${c}\nIn the plan. Click to remove.`} onClick={() => toggle(c)} />)}
+      {mine.map((c) => {
+        const why = leftOut(c)
+        return (
+          <Magnet key={c} name={c} size={36} planned gone={!!why} label={`Take ${c} out of the plan for game ${game}${why && `. ${why}`}`} onClick={() => toggle(c)}
+            tip={`${c}\n${why || 'In the plan'}. Click to remove.`} />
+        )
+      })}
       {rest.map(({ champion: c, why }) => (
         <Magnet key={c} name={c} size={36} label={`Put ${c} in the plan for game ${game}`} onClick={() => toggle(c)} tip={`${why}\nClick to put it in the plan`} />
       ))}
-      {mine.length + rest.length === 1 && <b aria-hidden="true">{[...mine, ...rest.map((i) => i.champion)]}</b>}
-      {!mine.length && !rest.length && <small>As usual</small>}
-      <span className="paper">{[...mine, ...rest.map((i) => i.champion)].join(', ')}</span>
+      {live.length === 1 && <b aria-hidden="true">{live}</b>}
+      {!live.length && <small>As usual</small>}
+      <span className="paper">{live.join(', ')}</span>
       <button type="button" className="add" aria-expanded={adding} aria-label={`Add a ${kind} for game ${game}`} onClick={() => setAdding(!adding)}>+</button>
-      {adding && <div className="popover"><ChampionPicker autoFocus label={`Champion to ${kind}`} exclude={new Set(mine)} onPick={toggle} onClose={() => setAdding(false)} /></div>}
+      {adding && <div className="popover"><ChampionPicker autoFocus label={`Champion to ${kind}`} exclude={new Set([...mine, ...(edits.disabled ?? [])])} onPick={toggle} onClose={() => setAdding(false)} /></div>}
     </div>
   )
 }

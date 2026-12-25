@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { poolChanges, readPools, undoChanges } from '../src/lib/pools.ts'
+import { poolChanges, readPools, rolesOf, undoChanges } from '../src/lib/pools.ts'
 import { known } from './league.ts'
 
 const nameOf = (id: string | null) => known.people.find((p) => p.id === id)?.name
@@ -286,10 +286,11 @@ test('small typos are read and reported, unclear ones are not guessed', () => {
   assert.deepEqual(r.lost, ['Tal', 'Ren', 'Blorp'])
 })
 
-test('champions nobody has played on stage are named, not dropped', () => {
-  const r = readPools('Anvil: Nunu, Vi, Master Yi', known)
-  assert.deepEqual(r.groups[0].champions.map((c) => c.name), ['Vi'])
+test('champions nobody has played on stage count too, and are named', () => {
+  const r = readPools('Anvil: Nunu (S), Vi, Master Yi', known)
+  assert.deepEqual(r.groups[0].champions, [{ name: 'Nunu & Willump', rating: 's' }, { name: 'Vi', rating: null }, { name: 'Master Yi', rating: null }])
   assert.deepEqual(r.unseen, ['Nunu & Willump', 'Master Yi'])
+  assert.deepEqual(read(rows('Acorn\tJayce', 'Anvil\tKatarina')), { Acorn: 'Jayce', Anvil: 'Katarina' }) // also when it's all somebody has
 })
 
 test('a player with a champion’s name', () => {
@@ -340,6 +341,15 @@ test('nonsense takes no time either', () => {
   readPools(`"${'Jayce\t'.repeat(9000)}`, known) // a quote nobody closed
   readPools(Array.from({ length: 6000 }, (_, i) => `w${i.toString(36)}rd`).join('\n'), known)
   assert.ok(performance.now() - start < 3000)
+})
+
+// ---- who has what ----
+
+test('a champion plays the roles of the players who have it ready', () => {
+  const [ours, theirs] = [{ top: { id: 'p0' }, jungle: { id: 'p1' } }, { top: { id: 'p15' }, mid: { id: 'new:Somebody' } }]
+  const pools = { p0: { Teemo: 'main', Jayce: 'off' }, 'new:Somebody': { Teemo: 'ready' }, p15: { Shaco: 'off' }, p1: { Shaco: 'ready' }, p99: { Yuumi: 'main' } } as const
+  assert.deepEqual(rolesOf(pools, [ours, theirs]), { Teemo: { top: 1, mid: 1 }, Shaco: { jungle: 1 } }) // p99 isn't in either line-up
+  assert.deepEqual(rolesOf({}, [ours, {}]), {})
 })
 
 // ---- what a paste changes ----

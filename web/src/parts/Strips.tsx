@@ -83,9 +83,9 @@ export function Strips({ link }: { link?: string }) {
   )
 }
 
-/** "Best of 5, with 2 drafts and pools for 7 players." */
+/** "Best of 5, with 2 drafts, pools for 7 players and 1 disabled champion." */
 function contents({ series, edits }: Plan) {
-  const drafts = series.games.filter((g) => g.steps.length).length, pools = Object.keys(edits.pools).length
-  const parts = [drafts && plural(drafts, 'draft'), pools && `pools for ${plural(pools, 'player')}`].filter(Boolean)
-  return `Best of ${series.bestOf}${parts.length ? `, with ${parts.join(' and ')}` : ''}.`
+  const drafts = series.games.filter((g) => g.steps.length).length, pools = Object.keys(edits.pools).length, off = edits.disabled?.length ?? 0
+  const parts = [drafts ? [plural(drafts, 'draft')] : [], pools ? [`pools for ${plural(pools, 'player')}`] : [], off ? [plural(off, 'disabled champion')] : []].flat()
+  return `Best of ${series.bestOf}${parts.length ? `, with ${and(parts)}` : ''}.`
 }

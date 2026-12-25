@@ -376,7 +376,7 @@ def test_plan_covers_the_rest_of_the_series(model):
         board, order = p["boards"][f"{t['role']}:lean"], [c["champion"] for c in t["order"]]
         pool = {c["champion"] for c in p["teams"][1]["players"][ROLES.index(t["role"])]["champions"]}
         assert np.shape(board["off"]) == (2, 3, 5) and set(order) <= pool - {"Ahri"}
-        assert [c for row in board["take"] for c, _ in row] == order[:3], "one per game, none twice"
+        assert [c for row in board["take"] for c, _ in row] + board["next"] == order[:6], "one per game, none twice"
         for g, bans in enumerate(board["ban"]):
             assert len(bans) == 3 and not {c for c, _ in bans} & set(order[:g + 1]), "no ban for a champion we take ourselves"
             assert bans[0][0] in pool and {c for c, _ in p["boards"][f"{t['role']}:commit"]["ban"][g]} <= pool
@@ -392,6 +392,29 @@ def test_one_of_their_champions_per_game():
     assert [plan[g]["deny"] for g in plan] == [[], ["N", "B", "D", "C"], ["A", "N", "B", "D"], ["A", "N", "B", "C"]], "from game 3 on"
     assert {want["bans"] for want in plan.values()} == {planner.STRENGTH["commit"]}
     assert planner.one_per_game([], [0], 5)[0]["theirs"] == []
+
+
+def test_nobody_gets_two_champions_in_one_game(model):
+    """What the coach has our player on in a game takes the place of what we'd have them take from the target."""
+    def rows(p, role):
+        """The target's list, and what we take in each game at either strength."""
+        takes = [[take[0][0] if take else None for take in p["boards"][f"{role}:{s}"]["take"]] for s in planner.STRENGTH]
+        return [c for t in p["targets"] if t["role"] == role for c in t["order"]], takes
+    first = planner.plan(model, US, THEM, runs=60)["targets"][0]
+    role, player = first["role"], first["order"][0]["player"]
+    r = [model.player_name[p] for p in model.lineup[US].values()].index(player)
+    own = next(c["champion"] for c in model.pools(US, set())[r]["champions"] if c["champion"] not in [x["champion"] for x in first["order"]])
+    p = planner.plan(model, US, THEM, runs=60, wants={2: {"pick": [own]}})
+    order, takes = rows(p, role)
+    a, b, c, d, *_ = (x["champion"] for x in order)
+    assert {x["player"] for x in order} == {player} and takes == [[a, b, None, c, d]] * 2
+    last = planner.plan(model, US, THEM, runs=60, games_played=4, wants={4: {"pick": [own]}})["boards"][f"{role}:lean"]
+    assert not last["take"][0] and not last["next"], "nor one in case the other is gone"
+    for strength in planner.STRENGTH:
+        champion, share = p["boards"][f"{role}:{strength}"]["likely"][0][2][r][0]
+        assert champion == own and share > 0.7
+    order, takes = rows(planner.plan(model, US, THEM, runs=60, wants={2: {"pick": [own]}}, gone={own}), role)
+    assert takes == [[x["champion"] for x in order][:5]] * 2, "what is gone already isn't in the way"
 
 
 def test_we_take_what_they_fall_back_on_late_and_can_play_ourselves(model):
