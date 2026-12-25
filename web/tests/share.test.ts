@@ -337,8 +337,8 @@ test('the plan as text says what the sheet shows', () => {
     teams: [{ id: 't0', name: 'Copper Foxes', players: [] }, { id: 't3', name: 'Lantern Row', players: [{ role: 'mid', player: 'Goblet' }] }],
     targets: [{ role: 'mid', order, normal: 0.3, lean: 0.452, commit: 0.6, cost: { lean: 0, commit: 0 } }],
     boards: {
-      none: { take: [[], []], ban: [[['Vi', 0.3]], [['Vi', 0.4]]] },
-      'mid:lean': { take: [[['Syndra', 1]], [['Azir', 0.8]]], ban: [[['Vi', 0.3], ['Rell', 0.2]], [['Viktor', 0.5], ['Vi', 0.2]]] },
+      none: { take: [[], []], next: [], ban: [[['Vi', 0.3]], [['Vi', 0.4]]] },
+      'mid:lean': { take: [[['Syndra', 1]], [['Azir', 0.8]]], next: ['Viktor', 'Orianna'], ban: [[['Vi', 0.3], ['Rell', 0.2]], [['Viktor', 0.5], ['Vi', 0.2]]] },
     },
   } as unknown as PlanData
   const series = { ...newSeries('t0', 't3', 3), wants: { 2: { pick: ['Ahri'], ban: [] }, 3: { pick: ['Azir'], ban: ['Zac'] } } }
@@ -349,9 +349,9 @@ test('the plan as text says what the sheet shows', () => {
     'Game 3: take Azir, ban Zac, Viktor and Vi.',
     'If a pick is gone, take the next, and after the last Viktor and Orianna.',
   ].join('\n'))
-  const last = { ...plan, games: [3], boards: { ...plan.boards, 'mid:lean': { ...plan.boards['mid:lean'], take: [[['Azir', 0.8]]], ban: [[['Vi', 0.2]]] } } } as PlanData
+  const last = { ...plan, games: [3], boards: { ...plan.boards, 'mid:lean': { ...plan.boards['mid:lean'], take: [[['Azir', 0.8]]], next: ['Syndra', 'Viktor', 'Orianna'], ban: [[['Vi', 0.2]]] } } } as PlanData
   assert.match(planText(last, series), /\nGame 3: take Azir, ban Zac and Vi\.\nIf Azir is gone, take Syndra, Viktor or Orianna\.$/)
-  assert.match(planText({ ...last, targets: [{ ...last.targets[0], order: [order[1]] }] } as PlanData, series), /ban Zac and Vi\.$/) // nothing else to take
+  assert.match(planText({ ...last, boards: { 'mid:lean': { ...last.boards['mid:lean'], next: [] } } } as PlanData, series), /ban Zac and Vi\.$/) // nothing else to take
   assert.match(planText(plan, { ...series, target: null }), /Draft normally/)
   const without = planText(plan, series, ['Ahri', 'Teemo']).split('\n') // Ahri is in the coach's plan, but nobody can take it now
   assert.equal(without[2], 'Game 2: take Syndra, ban Vi and Rell.')

@@ -56,13 +56,11 @@ export function planText(plan: PlanData, series: Series, disabled: string[] = []
   ].filter(Boolean).join('\n')
 }
 
-/** What to do when a champion we want is gone: the next on the sheet, and then what follows in the target's list. */
+/** What to do when a champion we want is gone: the next on the sheet, and then what follows in the target’s list. */
 export function ifGone(plan: PlanData, aim: Aim | null): string {
-  const target = plan.targets.find((t) => t.role === aim?.role)
-  const planned = target ? plan.boards[`${target.role}:${aim!.strength}`].take.flat().map(([c]) => c) : []
-  if (!target || !planned.length) return ''
-  const next = target.order.map((c) => c.champion).filter((c) => !planned.includes(c)).slice(0, 3)
-  if (planned.length === 1) return next.length ? `If ${planned[0]} is gone, take ${either(next)}.` : ''
+  if (!aim) return ''
+  const { take, next } = plan.boards[`${aim.role}:${aim.strength}`], picks = take.flat().map(([c]) => c)
+  if (picks.length < 2) return picks.length && next.length ? `If ${picks[0]} is gone, take ${either(next)}.` : ''
   return `If a pick is gone, take the next${next.length ? `, and after the last ${and(next)}` : ''}.`
 }
 

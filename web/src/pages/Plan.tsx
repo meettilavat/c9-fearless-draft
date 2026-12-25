@@ -175,7 +175,10 @@ function OnePerGame({ plan, target, strength }: { plan: PlanData; target: Target
           </p>
         </div>
       ) : (
-        <p>None of our players has played one of {name}’s champions on stage, so only bans can take them away.</p>
+        <p>
+          {target.order.length ? `Our own plan leaves us none of ${name}’s champions to pick` : `None of our players has played one of ${name}’s champions on stage`}, so
+          only bans can take them away.
+        </p>
       )}
       <p>
         {sentence(single ? bans : early ? `from game ${plan.late[0]} on, ${bans}` : `in every game, ${bans}`)}.

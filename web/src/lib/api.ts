@@ -61,6 +61,7 @@ export interface Board {
   all_us: number | null
   took: number[][] // [game][role] how many comfort champions of that opponent we pick
   take: Share[][] // by game: what we take from the target, and how often it is still there before that game
+  next: string[] // and what we take once all of those are gone
   ban: Share[][] // by game: three bans, those at the target first, and how often we make them
 }
 /** One of the target's comfort champions that one of our own players could play. */
