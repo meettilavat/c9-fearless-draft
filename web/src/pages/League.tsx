@@ -36,7 +36,7 @@ export function League() {
         </h1>
         <button type="button" onClick={() => window.print()} disabled={!board?.ours}>Print</button>
         <p className="lead">
-          {board && `Every other team in the ${board.league}: whom we can push furthest off their champions, and which to take${single ? '' : ', one per game'}. `}
+          {board && `Every other team in the ${board.league}: whom we can push furthest off their champions, and which to take. `}
           Off comfort means on a champion that player has picked fewer than three times on stage.
         </p>
       </header>
