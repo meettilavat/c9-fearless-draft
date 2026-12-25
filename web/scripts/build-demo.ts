@@ -92,7 +92,7 @@ console.log('Answering the first screens')
 interface SeriesModule { newSeries(us: string, them: string): object; planRequest(meta: unknown, series: object, edits: object): object }
 const { module: app } = await runnerImport<SeriesModule>('/src/lib/series.ts', { root: WEB, configFile: false, logLevel: 'error' })
 const answers: Record<string, unknown> = {}
-const slow: Kit['slow'] = []
+const slow: Kit['slow'] = ['/api/review', '/api/lookahead'] // in the draft room somebody waits for these, and only later for the next plan
 async function prepare(...request: Parameters<typeof ask>) {
   const began = performance.now()
   const { key, answer } = await ask(...request)
@@ -105,10 +105,12 @@ const edits = { lineups: {}, pools: {} }
 const meta = await prepare('GET', '/api/meta')
 const { us, them } = meta
 const series = app.planRequest(meta, app.newSeries(us, them), edits)
-await prepare('POST', '/api/plan', series)
+const plan = await prepare('POST', '/api/plan', series)
 await prepare('POST', '/api/scout', { team: them, last: null, edits })
 await prepare('POST', '/api/practice', { ...series, wants: {} })
-await prepare('POST', '/api/draft', { us, them, us_side: 'blue', first_side: 'blue', locked: [], bans_before: [], planned: [], edits, actions: [] })
+// The draft room asks twice: right away, and again with the plan's bans once it has the plan.
+const bans = plan.boards[`${plan.targets[0].role}:lean`].ban[0].map(([champion]: [string]) => champion)
+for (const planned of [[], bans]) await prepare('POST', '/api/draft', { us, them, us_side: 'blue', first_side: 'blue', locked: [], bans_before: [], planned, edits, actions: [] })
 await prepare('GET', '/api/proof')
 await prepare('GET', '/api/evidence')
 await prepare('GET', `/api/meetings?us=${us}&them=${them}`)
