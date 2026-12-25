@@ -122,6 +122,7 @@ export interface ScoutPlayer extends Player {
   depth: number
   usual: [Role, number] | null
   last_team: string | null
+  joined: boolean // after the games in this report
   stage_games: number
 }
 export interface Report {

@@ -172,28 +172,30 @@ def standouts(five: list[dict], draft: dict | None, ours: list[dict], others: li
     """What a coach can act on, each with the evidence behind it: whom to go after, then their drafts, then the map."""
     if not draft:
         return about_players(five)
-    out: list[dict] = []
+    out: list[tuple] = []
 
-    def add(kind: str, z: float, text: str, detail: str) -> None:
-        out.append({"kind": kind, "text": text, "detail": detail, "z": round(abs(z), 1)})
+    def add(kind: str, z: float, text: str, detail: str, still_there: bool = True) -> None:
+        out.append(((kind == "map", not still_there, -abs(z)), {"kind": kind, "text": text, "detail": detail, "z": round(abs(z), 1)}))
 
     def clear(value: Callable[[dict], float | None]) -> tuple[float, float, float, int] | None:
         found = next_to(ours, others, value)
         return found if found and abs(found[2]) >= CLEAR else None
 
-    def whose(champion: str) -> str:
-        plays = [(c["games"], p["player"]) for p in five for c in p["champions"] if c["champion"] == champion]
+    def whose(champion: str) -> tuple[str, bool]:
+        """Who plays it now, and were they there? If not, this was about somebody who has left."""
+        plays = [(not p["joined"], c["games"], p["player"]) for p in five for c in p["champions"] if c["champion"] == champion]
         if not plays:
-            return " Nobody in the line-up plays it now."
-        games, player = max(plays)
-        return f" {player} has played it {games} times on stage." if games else f" It's in {player}'s pool."
+            return " Nobody in the line-up plays it now.", False
+        there, games, player = max(plays)
+        who = player if there else f"{player}, who joined later,"
+        return f" {who} has played it {games} times on stage." if games else f" It's in {player}'s pool.", there
 
     for key, habit in (("picks", "They keep picking {}."), ("banned_against", "Opponents ban {} against them."),
                        ("bans", "They keep banning {}.")):
         for r in draft[key]:
             if r["unusual"]:
-                add("draft", r["z"], habit.format(r["champion"]), f"{r['rate']:.0%} of games, others {r['others']:.0%}."
-                    + ("" if key == "bans" else whose(r["champion"])))
+                who, there = ("", True) if key == "bans" else whose(r["champion"])
+                add("draft", r["z"], habit.format(r["champion"]), f"{r['rate']:.0%} of games, others {r['others']:.0%}.{who}", there)
     for role in ROLES:
         if (found := clear(lambda r: r["last"] == role if r.get("last") else None)) and found[2] > 0:
             share, base, z, _ = found
@@ -213,8 +215,8 @@ def standouts(five: list[dict], draft: dict | None, ours: list[dict], others: li
         gold, _, z, n = found
         add("map", z, "They are ahead by 15 minutes." if z > 0 else "They fall behind early.",
             f"{gold:+,.0f} gold at 15 minutes on average over {n} games.")
-    # The clearest habits come first. A champion of somebody who has left can wait.
-    return about_players(five) + sorted(out, key=lambda s: (s["kind"] == "map", "Nobody" in s["detail"], -s["z"]))
+    # The clearest habits come first. What was about somebody who has left can wait.
+    return about_players(five) + [line for _, line in sorted(out, key=lambda x: x[0])]
 
 
 # ---- report ------------------------------------------------------------------------------------------
@@ -227,6 +229,7 @@ def report(store: Store, model: DraftModel, team: str, roster: dict | None = Non
         roles = model.player_role.get(pid, Counter())
         p.update(depth=len(p["champions"]), usual=list(roles.most_common(1)[0]) if roles else None,
                  last_team=store.team_name(model.player_team[pid]) if pid in model.player_team else None,
+                 joined=model.player_team.get(pid, team) != team,  # since the games below
                  stage_games=max(roles.total(), sum(c["games"] for c in p["champions"])))  # a few pools come from public counts
     rep = {"team": {"id": team, "name": model.team_name(team), "league": store.team_league(team) or "LCS"},
            "roster": roster, "players": five, "games": len(games)}

@@ -298,11 +298,13 @@ def league_overview(us: Us = None, best_of: Literal[1, 3, 5] = 5) -> str:
     rows = [api.league_row(api.LeagueRow(us=a, them=t["id"], best_of=best_of)) for t in league["teams"]]
     known = sorted((r for r in rows if r["targets"]), key=lambda r: -r["targets"][0]["lean"])
     unknown = [f"{u['player']} ({r['team']['name']})" for r in rows for u in r["unknown"]]
+    late = rows[0]["late"]
+    lean = "take one of their champions and ban another" if best_of == 1 else f"take one of their champions per game and ban one from game {late[0]} on"
     out = [f"{m.team_name(a)} against every other team in the {league['league']}, best of {best_of}. "
            f"{rows[0]['runs']} simulated series per option. The line-ups are "
            + (f"the ones reported for {league['season']}." if league["season"] else "from each team's last match in the data."),
-           "", f"The best target on each team, and how often they are off comfort in {game_range(rows[0]['late'])} if we "
-               "lean in on them, or if we draft normally:"]
+           "", f"The best target on each team, and how often they are off comfort in {game_range(late)} if we lean in "
+               f"({lean}), or if we draft normally:"]
     for r in known:
         top = r["targets"][0]
         out.append(f"- {r['team']['name']}: {top['player']} ({top['role']}), {pct(top['lean'])}, or {pct(top['normal'])}."

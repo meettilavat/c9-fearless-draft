@@ -183,12 +183,15 @@ def test_what_is_usual_depends_on_the_event():
 def test_a_champion_opponents_ban_comes_with_its_player():
     ban = {"champion": "Teemo", "games": 20, "rate": 0.4, "others": 0.05, "z": 6.0, "unusual": True}
     draft = {"picks": [], "bans": [ban], "banned_against": [ban], "last_pick_roles": {}}
-    five = [{"player": "Pip", "role": "top", "role_swap": False, "known": True, "depth": 9, "champions": [{"champion": "Teemo", "games": 12, "wins": 6}]}]
+    five = [{"player": "Pip", "role": "top", "role_swap": False, "known": True, "depth": 9, "joined": False,
+             "champions": [{"champion": "Teemo", "games": 12, "wins": 6}]}]
     plays, bans = scouting.standouts(five, draft, [], [])
     assert plays["text"] == "Opponents ban Teemo against them." and plays["detail"] == "40% of games, others 5%. Pip has played it 12 times on stage."
     assert bans["detail"] == "40% of games, others 5%."
-    five[0]["champions"] = []
-    assert [s["text"] for s in scouting.standouts(five, draft, [], [])] == ["They keep banning Teemo.", "Opponents ban Teemo against them."], "that can wait"
+    for now, whose in (({"joined": True}, "Pip, who joined later, has played it 12 times on stage."), ({"champions": []}, "Nobody in the line-up plays it now.")):
+        five[0] |= now
+        bans, plays = scouting.standouts(five, draft, [], [])
+        assert bans["text"] == "They keep banning Teemo." and plays["detail"].endswith(whose), "it was about somebody who has left, so it can wait"
 
 
 def test_players_who_share_a_fact_share_a_line():

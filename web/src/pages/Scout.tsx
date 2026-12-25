@@ -66,7 +66,7 @@ function Players({ rep }: { rep: Report }) {
             <div>
               <span>{roleName[p.role]}</span>
               <button type="button" className="name" onClick={() => editPlayer(rep.team.id, p.role)} data-tip="Edit what they can play">{p.player ?? 'Nobody yet'}</button>
-              <small>{about(p, rep.team.name)}</small>
+              <small>{about(p)}</small>
             </div>
             {p.champions.length ? (
               <div className="counts">
@@ -98,10 +98,10 @@ function Names({ rows }: { rows: { champion: string; games: number }[] }) {
   return <p className="paper">{rows.map((r) => (r.games ? `${r.champion}\u00a0${r.games}` : r.champion)).join(', ')}</p>
 }
 
-function about(p: ScoutPlayer, team: string) {
+function about(p: ScoutPlayer) {
   if (!p.stage_games) return p.champions.length ? 'Pool entered by hand' : 'No stage games in the data'
   const games = plural(p.stage_games, 'stage game')
-  return p.last_team && p.last_team !== team ? `${games}, last with ${p.last_team}` : games
+  return p.joined ? `${games}, last with ${p.last_team}` : games
 }
 
 // ---- drafts ------------------------------------------------------------------------------------------

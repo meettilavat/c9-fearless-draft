@@ -107,12 +107,14 @@ function Line({ team, who, first, ours, note, children }: { team: Rival; who?: E
 }
 
 function Fine({ board }: { board: Board }) {
-  const { meta } = useApp()
+  const { meta, series } = useApp()
+  const [any] = Object.values(board.rows)
   const unknown = board.teams.flatMap(({ id, name }) => board.rows[id]?.unknown.map((p) => `${p.player ?? 'the new player'} (${name})`) ?? [])
   return (
     <p className="hint">
       <span className="screen">Click a player for the plan against that team, or a team for its scouting report. </span>
-      Simulated, with both teams drafting the way they have on stage. A point or two is noise, and none of this says who wins.{' '}
+      {any && `Simulated: we take one of that player’s champions ${series.bestOf === 1 ? 'and ban another' : `in every game and ban one from game ${any.late[0]} on`}. Otherwise both teams draft the way they have on stage. `}
+      A point or two is noise, and none of this says who wins.{' '}
       {board.season ? `Line-ups are the ones reported for ${board.season}. ` : `Line-ups are from each team’s last match in the data, up to ${day(meta.data.to)}, so later moves are missing. `}
       {unknown.length > 0 && `Not counted, because we haven’t seen enough of them in their role: ${list(unknown)}.`}
     </p>
