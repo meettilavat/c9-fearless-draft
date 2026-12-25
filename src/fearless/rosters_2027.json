@@ -1,9 +1,10 @@
 {
   "season": "LCS 2027",
   "checked": "2026-12-24",
-  "about": "Typed in from public reports, not GRID data. The match data ends in October 2026, before these moves. Anything here can be changed in the app.",
+  "about": "Typed in from public reports, not GRID data. The match data ends in autumn 2026, before these moves. A line-up here counts until the team has played again, a pool until the match data has as many games. \"also\" is what the public record calls a team. Anything here can be changed in the app.",
   "teams": {
     "Cloud9 Kia": {
+      "also": ["Cloud9"],
       "status": "announced",
       "source": "https://www.invenglobal.com/articles/29341/yeon-joins-cloud9-with-corejj-and-frog-for-2027-lcs-season",
       "lineup": {"top": "Frog", "jungle": "Blaber", "mid": "Loki", "bot": "Yeon", "support": "CoreJJ"}
@@ -24,6 +25,7 @@
       "lineup": {"top": "Srtty", "jungle": "Contractz", "mid": "PhyMini", "bot": "Yakkey", "support": "Mixtsure"}
     },
     "Team Liquid Alienware": {
+      "also": ["Team Liquid"],
       "status": "announced",
       "source": "https://www.strafe.com/news/read/team-liquid-signs-ackerman-to-replace-corejj-for-the-2027-lcs-season/",
       "lineup": {"top": "Morgan", "jungle": "Josedeodo", "mid": "Quid", "bot": "FBI", "support": "Ackerman"}

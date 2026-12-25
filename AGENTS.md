@@ -5,21 +5,26 @@ for the rest of the series. One question holds it together: **who can we run out
 answer it, or makes the answer easier to believe or use. [README.md](README.md) says what the app does,
 [METHODOLOGY.md](METHODOLOGY.md) how it works, how it was checked and which ideas didn't work out.
 
-## The match data is licensed
+## Two sources of matches, and they never mix
 
-- It lives outside this repository (`STL_DATA_DIR`, by default `../stl-hackathon-2026-grid-starter`). What the app
-  builds from it goes to `data/`, which git ignores. Don't commit, upload or copy either one, and don't put rows of it
-  in a file that git tracks.
-- Totals, charts and screenshots are fine. Look at `git status` before you propose a commit.
-- Tests and examples use the made-up league from `demo.py`, never a real player's numbers.
+- **The public record** ships with the app: `src/fearless/leaguepedia.tsv.gz`, from Leaguepedia under CC BY-SA 3.0. Keep
+  `leaguepedia.txt` next to it, which names the source and what we changed. Players' real names stay out.
+- **The GRID data** is licensed and lives outside this repository (`STL_DATA_DIR`, by default
+  `../stl-hackathon-2026-grid-starter`). What the app builds from it goes to `data/`, which git ignores. Don't commit,
+  upload or copy either one, and don't put rows of it in a file that git tracks.
+- No table, model or result has games of both. Comparing their totals is fine, and so are charts and screenshots. Look at
+  `git status` before you propose a commit.
+- Tests and examples use the made-up league from `demo.py`, never a real player's numbers. Only the tests of the shipped
+  file look at real matches.
 - Leave `LICENSE` as it is.
 
 ## Commands
 
 | To | Run |
 |---|---|
-| Start the app without match data | `uv run fearless demo`, then open http://localhost:8000 |
-| Start it with match data | `uv run fearless setup` once, then `uv run fearless serve` |
+| Start the app on the public record | `uv run fearless demo`, then open http://localhost:8000 |
+| Get the matches played since | `uv run fearless update` |
+| Start it on the licensed data | `uv run fearless setup` once, then `uv run fearless serve` |
 | Test the engine, the API and the project files | `uv run pytest` |
 | Check, test and build the web app | `npm ci`, `npm run lint`, `npm test` and `npm run build` in `web/` |
 | Build the demo that runs in the browser | `npm run build:demo`, then `npm run preview:demo`, both in `web/` |
@@ -52,9 +57,9 @@ answer it, or makes the answer easier to believe or use. [README.md](README.md) 
 ## Ask Fearless itself
 
 `uv run fearless mcp` is an MCP server. It answers questions like "Who on LYON can we run out of champions, and what
-do we take in game 1?" with the app's own numbers. Without match data it answers from the made-up league and says so.
-With match data, the answers also reach whoever runs the agent's model, so a tool gives totals and short lists and never
-raw rows.
+do we take in game 1?" with the app's own numbers. Without the licensed data it answers from the public record and says
+so. With it, the answers also reach whoever runs the agent's model, so a tool gives totals and short lists and never raw
+rows.
 
 - Junie finds it in `.junie/mcp/mcp.json`, also inside Air. Claude Code and Air's cloud tasks find it in `.mcp.json`.
 - Other agents of Air inside an IDE get their servers from your own settings. Open Settings | AI | Air | MCP Servers,

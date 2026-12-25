@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import gc
+import pickle
 import sys
 import time
 import traceback
@@ -40,10 +42,25 @@ class _RunHere(concurrent.futures.Executor):
 anyio.to_thread.run_sync = _run_here
 concurrent.futures.ThreadPoolExecutor = concurrent.futures.ProcessPoolExecutor = _RunHere
 
-from fearless import config, rosters  # noqa: E402  (the stand-ins have to be there first)
+from fearless import config, data, draft, rosters  # noqa: E402  (the stand-ins have to be there first)
 from fearless.api import app  # noqa: E402
 
-load = rosters.live  # reads the match data and builds the model, which the first request would otherwise wait for
+
+def keep() -> bytes:
+    """The matches, read and counted. The build does that once and puts the result next to the app."""
+    return pickle.dumps(draft.get_model(data.get_store()).with_rosters({}), protocol=5)
+
+
+def load(kept: memoryview | None = None) -> None:
+    """Get everything ready that the first question would otherwise wait for. With what the build kept, it takes half a second
+    instead of three."""
+    gc.disable()  # or it goes through all of it again and again while it comes in
+    if kept:
+        model = pickle.loads(kept)
+        data._STORE, draft._MODEL_CACHE["latest"] = model.store, model
+    rosters.live()
+    gc.freeze()  # nothing of this goes away
+    gc.enable()
 
 
 _pause: ContextVar[Callable[[], Awaitable] | None] = ContextVar("pause", default=None)  # belongs to the question being answered
