@@ -1,11 +1,12 @@
 /** Builds the demo that runs entirely in the browser:  npm run build:demo  ->  web/dist-demo
  *
- *  Any web server for plain files can host the result. It holds the app, Pyodide (Python for the browser) and the source of
- *  the fearless package. Python runs here too: it makes up the league and answers the requests of the first screens, so
- *  those show at once while the simulator is still loading.
+ *  Any web server for plain files can host the result. It holds the app, Pyodide (Python for the browser), the source of the
+ *  fearless package and the public record of pro matches. Python runs here too: it reads those matches and answers the
+ *  requests of the first screens, so those show at once while the simulator is still loading.
  *
- *  Match data can't get in. Nothing here reads any, the league is made up inside Pyodide, which can't see this computer's
- *  files, and the build fails if the folder ends up with a file that it didn't put there. */
+ *  The licensed match data can't get in. Everything runs inside Pyodide, which can't see this computer's files and gets one
+ *  file of games, the one in git. The build fails if a match isn't in that file, or if the folder ends up with a file that the
+ *  build didn't put there. */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -59,7 +60,7 @@ const wheels = await Promise.all([...packages.values()].map(wheel))
 const code = Object.fromEntries(readdirSync(PACKAGE).filter((f) => /\.(py|json)$/.test(f)).map((f) => [`src/fearless/${f}`, readFileSync(join(PACKAGE, f), 'utf8')]))
 code['bridge.py'] = readFileSync(join(WEB, 'src/demo/bridge.py'), 'utf8')
 
-// ---- try it out here: make up the league and answer the first screens ----
+// ---- try it out here: read the matches and answer the first screens ----
 
 const config: PyodideConfig = { lockFileContents: { info: lock.info, packages: {} } as PyodideConfig['lockFileContents'], stdout: () => {} }
 type Engine = Awaited<ReturnType<typeof start>>
@@ -78,16 +79,14 @@ async function ask(method: 'GET' | 'POST', target: string, question?: unknown) {
   return { key: `${method} ${target} ${body}`, answer: JSON.parse(text) }
 }
 
-console.log('Making up the league')
-engine = await start(loadPyodide, config, { packages: wheels, code })
+console.log('Reading the matches')
+engine = await start(loadPyodide, config, { packages: wheels, code, games: read(join(PACKAGE, 'leaguepedia.tsv.gz')) })
 engine.python.runPython(`
-import sqlite3
-from fearless import config
-for (event,) in sqlite3.connect(config.INDEX_PATH).execute("SELECT DISTINCT event FROM series"):
-    if not config.DEMO or not event.startswith("Demo League - "):
-        raise ValueError(f"{event!r} is not from the made-up league")
+from fearless import config, data, leaguepedia
+public = {leaguepedia.number("match", game["match"]) for game in leaguepedia.read(leaguepedia.SHIPPED).values()}
+if config.SOURCE != "public" or data.get_store().series.keys() - public:
+    raise ValueError("There are matches in here that aren't in leaguepedia.tsv.gz")
 `)
-const league = engine.python.FS.readFile('/app/data/demo.sqlite') as Uint8Array
 
 console.log('Answering the first screens')
 interface SeriesModule { newSeries(us: string, them: string): object; planRequest(meta: unknown, series: object, edits: object): object }
@@ -123,13 +122,18 @@ await prepare('GET', `/api/series/${latest.series_id}`)
 console.log('Packing')
 engine.python.FS.writeFile('/app/pack.py', readFileSync(join(import.meta.dirname, 'pack.py'), 'utf8'))
 const pack = engine.python.pyimport('pack')
-const packed = { library: pack.library().toJs() as Uint8Array, packages: pack.packages().toJs() as Uint8Array }
+const packed = {
+  library: pack.library().toJs() as Uint8Array,
+  packages: pack.packages().toJs() as Uint8Array,
+  matches: engine.python.pyimport('bridge').keep().toJs() as Uint8Array,
+}
 const library = join(CACHE, 'library.zip')
 writeFileSync(library, packed.library)
-engine = await start(loadPyodide, { ...config, stdLibURL: library }, { packages: [packed.packages], code, league })
-for (const [target, question] of [['/api/meta'], ['/api/scout', { team: them, last: null, edits }], [`/api/series/${latest.series_id}`]] as const) {
+engine = await start(loadPyodide, { ...config, stdLibURL: library }, { packages: [packed.packages], code, matches: packed.matches })
+const plain = (answer: object) => JSON.stringify({ ...answer, seconds: 0 }) // how long a plan took is never the same
+for (const [target, question] of [['/api/meta'], ['/api/plan', series], ['/api/scout', { team: them, last: null, edits }], [`/api/series/${latest.series_id}`]] as const) {
   const { key, answer } = await ask(question ? 'POST' : 'GET', target, question)
-  if (JSON.stringify(answer) !== JSON.stringify(answers[key])) throw new Error(`Packed, ${target} answers differently.`)
+  if (plain(answer) !== plain(answers[key] as object)) throw new Error(`Packed, ${target} answers differently.`)
 }
 
 // ---- the folder ----
@@ -145,19 +149,23 @@ const parts = {
   library: stamped('library', '.zip', packed.library),
   packages: stamped('packages', '.zip', packed.packages),
   code: stamped('code', '.json', Buffer.from(JSON.stringify(code))),
-  league: stamped('league', '.bin', gzipSync(league, { level: 9 })),
+  matches: stamped('matches', '.bin', gzipSync(packed.matches, { level: 9 })),
 }
 const files = [...Object.values(parts), add(`${pyodide}pyodide.asm.wasm`, read(join(PYODIDE, 'pyodide.asm.wasm')))]
 const kit: Kit = { ...parts, pyodide, release: lock.info, slow, files, bytes: files.reduce((sum, path) => sum + contents.get(path)!.length, 0) }
 for (const script of ['pyodide.mjs', 'pyodide.asm.mjs']) add(pyodide + script, read(join(PYODIDE, script)))
-add('engine/LICENSES.txt', Buffer.from(`This folder contains software by others, unchanged except that some Python files are compiled.
+add('engine/LICENSES.txt', Buffer.from(`This folder contains software and match data by others. The software is unchanged, except that some Python files are compiled.
 
 Pyodide ${version}, Mozilla Public License 2.0, https://github.com/pyodide/pyodide
 Python, Python Software Foundation License, https://docs.python.org/3/license.html
 ${[...packages].map(([name, p]) => `${name} ${p.version}, https://pypi.org/project/${name}/${p.version}/`).join('\n')}
 
 The licenses of the Python packages are inside the packages archive, in their .dist-info folders.
-`))
+
+
+The file matches-*.bin has the games of leaguepedia.tsv.gz, read and counted for a quicker start, under the same licence.
+
+${readFileSync(join(PACKAGE, 'leaguepedia.txt'), 'utf8')}`))
 
 const demo: Plugin = {
   name: 'fearless-demo',

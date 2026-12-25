@@ -39,11 +39,11 @@ async function open(kit: Kit) {
   self.fetch = async (url) => new Response(await arrived(String(url)).bytes, { headers: { 'Content-Type': 'application/wasm' } }) // only the .wasm needs its type
   const { loadPyodide: load } = (await import(/* @vite-ignore */ `${kit.pyodide}pyodide.mjs`)) as { loadPyodide: typeof loadPyodide }
   const bytes = async (url: string) => new Uint8Array(await arrived(url).bytes)
-  const league = new Blob([await bytes(kit.league)]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const matches = new Blob([await bytes(kit.matches)]).stream().pipeThrough(new DecompressionStream('gzip'))
   engine = await start(
     load,
     { indexURL: kit.pyodide, stdLibURL: kit.library, lockFileContents: { info: kit.release, packages: {} } as PyodideConfig['lockFileContents'] },
-    { packages: [await bytes(kit.packages)], code: await fetch(kit.code).then((r) => r.json()), league: new Uint8Array(await new Response(league).arrayBuffer()) },
+    { packages: [await bytes(kit.packages)], code: await fetch(kit.code).then((r) => r.json()), matches: new Uint8Array(await new Response(matches).arrayBuffer()) },
   )
   tell({ ready: true })
   next()
