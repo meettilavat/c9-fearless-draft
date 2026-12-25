@@ -7,14 +7,16 @@ from __future__ import annotations
 
 import json
 from collections import OrderedDict
+from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import follow, league, meetings, planner, practice, rosters, scouting
+from . import counter, follow, league, meetings, planner, practice, rosters, scouting
 from .config import DEMO, PROJECT_ROOT, ROLES, SOURCE, shipped
 from .data import DRAFT_ORDER, Game, Series, Store, get_store
 from .draft import (COMFORT_GAMES, DraftModel, DraftState, ban_memory, bans_before, fearless_locks_before, get_model,
@@ -190,28 +192,48 @@ def series_plan(req: PlanRequest):
     return _PLANS[key]
 
 
-# ---- practice ---------------------------------------------------------------------------------------
+# ---- practice, and what they can do about our plan ------------------------------------------------------
+class CounterRequest(PlanRequest):
+    role: Literal["top", "jungle", "mid", "bot", "support"]  # the opposing player we go after
+    strength: Literal["lean", "commit"] = "lean"
+
+
 _ANSWERS: OrderedDict[str, dict] = OrderedDict()
+
+
+def answer(question: str, req: PlanRequest, work: Callable[[DraftModel, dict], dict]) -> dict:
+    """`work` gets the model and what earlier games mean for the next ones. It takes a moment, so the last answers are kept."""
+    if len(req.played) >= req.best_of:
+        raise HTTPException(400, "The series is over")
+    if req.us == req.them:
+        raise HTTPException(400, "Pick two different teams")
+    key = question + req.model_dump_json()
+    if key not in _ANSWERS:
+        m = model_for(req.edits)
+        check_teams(m, req.us, req.them)
+        _ANSWERS[key] = work(m, {"best_of": req.best_of, "games_played": len(req.played), "first": req.first,
+                                 "gone": req.gone, "past_bans": memory_of(req.us, req.them, [g.bans for g in req.played])})
+        while len(_ANSWERS) > 64:
+            _ANSWERS.popitem(last=False)
+    _ANSWERS.move_to_end(key)
+    return _ANSWERS[key]
 
 
 @app.post("/api/practice")
 def what_to_practice(req: PlanRequest):
     """Who can they run out of champions on our side, and which new champion would help most?"""
-    if len(req.played) >= req.best_of:
-        raise HTTPException(400, "The series is over")
-    if req.us == req.them:
-        raise HTTPException(400, "Pick two different teams")
-    key = req.model_dump_json()
-    if key not in _ANSWERS:  # it takes a moment, so the last answers are kept
-        m = model_for(req.edits)
-        check_teams(m, req.us, req.them)
-        ruled_out = {player: {c for c, level in levels.items() if level == "off"} for player, levels in req.edits.pools.items()}
-        _ANSWERS[key] = practice.report(m, req.us, req.them, req.best_of, len(req.played), req.gone, req.first, ruled_out,
-                                        memory_of(req.us, req.them, [g.bans for g in req.played]))
-        while len(_ANSWERS) > 64:
-            _ANSWERS.popitem(last=False)
-    _ANSWERS.move_to_end(key)
-    return _ANSWERS[key]
+    ruled_out = {player: {c for c, level in levels.items() if level == "off"} for player, levels in req.edits.pools.items()}
+    return answer("practice", req, lambda m, series: practice.report(m, req.us, req.them, ruled_out=ruled_out, **series))
+
+
+@app.post("/api/counter")
+def what_if_they_see_it_coming(req: CounterRequest):
+    """What is left of the plan if the other team answers it, and what we can do then."""
+    def work(m: DraftModel, series: dict) -> dict:
+        if not m.view(req.them).known[ROLES.index(req.role)]:
+            raise HTTPException(400, "We don't know what that player can play yet")
+        return counter.answered(m, req.us, req.them, req.role, req.strength, wants={g - 1: w for g, w in req.wants.items()}, **series)
+    return answer("counter", req, work)
 
 
 # ---- live draft -------------------------------------------------------------------------------------

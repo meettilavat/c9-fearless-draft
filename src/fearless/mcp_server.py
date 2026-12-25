@@ -163,6 +163,18 @@ def shares(rows: Iterable[list]) -> str:
     return ", ".join(f"{c} ({pct(p)})" for c, p, *_ in rows)
 
 
+def if_they_see_it(seen: dict, aim: dict, late: list[int], names: dict[str, str | None]) -> str:
+    """What the Plan page says about the other team's best answer, and whom we go after then."""
+    left, after, planned = seen["answered"], seen["next"], aim[seen["strength"]]
+    opens = (f"the other team sees it coming and uses its first pick on one of {names[aim['role']]}'s champions"
+             + (f" from game {seen['from']} on" if len(late) > 1 else ""))
+    if 2 * left >= aim["normal"] + planned:  # at least half of what the plan gains
+        return f"Even if {opens}, it's still {pct(left)}."
+    return f"If {opens}, the {pct(planned)} drops to {pct(left)}." + (
+        f" Then go after {names[after['role']]}: off comfort {pct(after['off'])} of the time in "
+        f"{game_range([after['from'], late[-1]])}, instead of {pct(after['normal'])}." if after else "")
+
+
 def pool(champions: list[dict], typed: bool = False) -> str:
     """Champions with games and wins. A pool typed in from public statistics has no wins."""
     return ", ".join(f"{c['champion']} {c['games']}" + ("" if typed else f" ({c['wins']} won)") for c in champions)
@@ -246,8 +258,9 @@ def plan_series(
 ) -> str:
     """Who can we run out of champions, and what do we take and ban for it, game by game?
 
-    Simulates the rest of the series drafting normally and going after each opposing player, and says what each choice
-    costs us. Use it for any question about whom to target, what to pick or ban in game 1 to 5, or what is left later.
+    Simulates the rest of the series drafting normally and going after each opposing player, says what each choice costs us
+    and what is left of it if they see it coming. Use it for any question about whom to target, what to pick or ban in game 1
+    to 5, or what is left later.
     """
     m, a, b = live(), team_id(us), team_id(them)
     wanted = role_to_target(m, b, target) if target else None
@@ -275,12 +288,15 @@ def plan_series(
     aim = next(t for t in plan["targets"] if wanted in (None, t["role"]))  # the best one comes first
     hard = {"lean in": "lean", "all in": "commit"}[how_hard]
     role, cost, board = aim["role"], aim["cost"][hard], plan["boards"][f"{aim['role']}:{hard}"]
+    ours = {p["role"]: p["player"] for p in plan["teams"][0]["players"]}
     r, normal, name = ROLES.index(role), plan["boards"]["none"], names[role]
     order = [c["champion"] for c in aim["order"]]
+    seen = api.what_if_they_see_it_coming(api.CounterRequest(**series, role=role, strength=hard))
     out += ["", f"{'Go after' if target else 'Best target'}: {name} ({role}). "
-                f"{pct(aim[hard])} of {late} off comfort, instead of {pct(aim['normal'])}. "
-                + ("It costs us nothing we can measure." if cost < 0.02
-                   else f"The price: our own players are off comfort {whole(cost * 100)} points more often."),
+                f"{pct(aim[hard])} of {late} off comfort{f' if it goes to game {best_of}' if len(plan['late']) > 1 else ''}, instead of {pct(aim['normal'])}."
+                + (f" The price: {ours[cost['role']]} is off comfort {count(whole(cost['more'] * 100), 'point')} more often"
+                   + (f", most of all in {game_range(cost['most_in'])}." if cost["most_in"] else ".") if cost else ""),
+            if_they_see_it(seen, aim, plan["late"], names),
             f"Take one of their champions in every game, and if it's gone the next one: {', '.join(order[:len(games) + 3])}. "
             f"They are what {name} would fall back on in {late}, and our players can play them." if order
             else f"None of our players can play one of {name}'s champions, so only bans can take them away.",

@@ -73,6 +73,23 @@ def test_whom_to_run_out_of_champions_and_what_to_take(ask, plan):
         assert [c for c, _ in board["take"][game]] == [order[game]] and f"Take {order[game]}" in line
         assert f"Ban {mcp_server.shares(board['ban'][game])}" in line
     assert "Simulated" in text and "Off comfort means" in text and text.endswith(mcp_server.MADE_UP)
+    assert f" of games 3 to 5 off comfort if it goes to game 5, instead of {mcp_server.pct(best['normal'])}." in text and ("The price: " in text) == bool(best["cost"]["lean"])
+    seen = api.what_if_they_see_it_coming(api.CounterRequest(us=plan["teams"][0]["id"], them=plan["teams"][1]["id"], role=best["role"]))
+    assert f"\nIf the other team sees it coming and uses its first pick on one of {names[best['role']]}'s champions from game 3 on, the {often} drops to " in text
+    assert f"Then go after {names[seen['next']['role']]}: off comfort {mcp_server.pct(seen['next']['off'])} of the time in games 4 and 5" in text
+
+
+def test_what_is_left_if_they_see_it_coming():
+    aim, names = {"role": "mid", "normal": 0.4, "lean": 0.8}, {"mid": "Goblet", "top": "Fiddle"}
+    then = {"role": "top", "from": 3, "normal": 0.3, "off": 0.55}
+
+    def say(answered, late=(2, 3), then=then):
+        return mcp_server.if_they_see_it({"strength": "lean", "from": late[0], "answered": answered, "next": then}, aim, list(late), names)
+    assert say(0.12) == ("If the other team sees it coming and uses its first pick on one of Goblet's champions from game 2 on, the 80% drops to 12%. "
+                         "Then go after Fiddle: off comfort 55% of the time in game 3, instead of 30%.")
+    assert say(0.59, then=None).endswith("from game 2 on, the 80% drops to 59%.")
+    assert say(0.61) == "Even if the other team sees it coming and uses its first pick on one of Goblet's champions from game 2 on, it's still 61%."
+    assert say(0.1, late=(3,), then=None) == "If the other team sees it coming and uses its first pick on one of Goblet's champions, the 80% drops to 10%."
 
 
 def test_a_series_that_has_started(ask):

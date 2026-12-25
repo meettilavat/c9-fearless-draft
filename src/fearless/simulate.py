@@ -28,6 +28,8 @@ from .draft import OPEN_ROLES, SECOND_BANS, DraftModel, Scores
 INSIST = 3.0  # a planned champion that is still free gets taken at the first chance 95% of the time
 BLOCK = 1000  # runs drafted together. Fewer give threads too little to do between steps, more no longer fit the cache
 KEEP = 150_000_000  # bytes of luck kept for the next simulation. 1,000 best-of-5 series take 62 million
+CLEAR = 3.0  # a difference between two simulations counts from this many standard errors
+LEAST = 0.02  # and from this size
 
 ACTIONS = ("pick", "ban")
 PERMS = np.array(list(permutations(range(5))))  # PERMS[k][role] = which of the five picks plays that role
@@ -40,7 +42,7 @@ PLACE = np.array([int(np.flatnonzero(AFTER[5 - int(r.sum())] == number)[0]) for 
 
 @dataclass
 class Lean:
-    """How our drafting should change, per game of the series: arrays of (games, champions)."""
+    """How a team's drafting changes, per game of the series: arrays of (games, champions)."""
     pick: np.ndarray  # log-odds added to each champion
     ban: np.ndarray
     # Champions in the plan. 1 and 2: we want them, those with a 1 first. 3 and up: a list, of which we want the first ones
@@ -61,18 +63,20 @@ class Runs:
 
 def simulate(model: DraftModel, us: str, them: str, games: int = 5, runs: int = 400, seed: int = 0,
              lean: Lean | None = None, gone: set[str] | None = None, first: str | None = None,
-             past_bans: dict[str, dict[str, float]] | None = None, drafted: Sequence[str] = ()) -> Runs:
+             past_bans: dict[str, dict[str, float]] | None = None, drafted: Sequence[str] = (),
+             their_lean: Lean | None = None) -> Runs:
     """Simulate `games` more games.
 
-    `gone` are champions already used, `past_bans` what both teams banned in the games so far (see ban_memory), and
-    `first` fixes who picks first in the next game ("us"/"them"). `drafted` is what has been banned and picked in the next
-    game so far, in draft order, with "" for a missed ban: every run then goes on from there. It needs `first`.
+    `lean` changes how we draft and `their_lean` how they do. Without one, a team drafts the way it usually does. `gone`
+    are champions already used, `past_bans` what both teams banned in the games so far (see ban_memory), and `first` fixes
+    who picks first in the next game ("us"/"them"). `drafted` is what has been banned and picked in the next game so far,
+    in draft order, with "" for a missed ban: every run then goes on from there. It needs `first`.
     """
     if drafted and not first:
         raise ValueError("A draft that has started needs to know who picks first")
     # Without `first`, half the runs start with us and half with them. Both halves meet the same luck, which saves memory.
     halves = [(runs, first == "us")] if first else [(runs - runs // 2, True), (runs // 2, False)]
-    series = _Series(model, (us, them), games, lean, gone or set(), past_bans or {}, drafted)
+    series = _Series(model, (us, them), games, (lean, their_lean), gone or set(), past_bans or {}, drafted)
     parts = [series.play(_luck(seed, start // BLOCK, games, min(BLOCK, n - start), series.n), we_first)
              for n, we_first in halves for start in range(0, n, BLOCK)]
     return Runs(*(np.concatenate([getattr(p, name) for p in parts], axis=axis) for name, axis in
@@ -115,11 +119,11 @@ def _odds(z: np.ndarray) -> np.ndarray:
 class _Series:
     """What every run of one simulation looks up. Preparing it takes a few milliseconds."""
 
-    def __init__(self, model: DraftModel, teams: tuple[str, str], games: int, lean: Lean | None, gone: set[str],
-                 past_bans: dict[str, dict[str, float]], drafted: Sequence[str] = ()):
+    def __init__(self, model: DraftModel, teams: tuple[str, str], games: int, leans: tuple[Lean | None, Lean | None],
+                 gone: set[str], past_bans: dict[str, dict[str, float]], drafted: Sequence[str] = ()):
         # A missed ban counts as a ban of the champion teams use least, which changes nothing.
         self.drafted = [model.cidx[c] if c else int(model.presence_long.argmin()) for c in drafted]
-        self.model, self.games, self.n, self.lean = model, games, len(model.champions), lean
+        self.model, self.games, self.n, self.leans = model, games, len(model.champions), leans
         self.there = 1 - np.isin(model.champions, list(gone)).astype(np.float32)  # (n,) 0 for champions that are gone
         self.past = np.array([[past_bans.get(t, {}).get(c, 0.0) for c in model.champions] for t in teams])  # see ban_memory
         self.fit = [(np.log(model.role_dist + 0.01) + 0.5 * model.comfort(t)).T.astype(np.float32) for t in teams]
@@ -128,8 +132,8 @@ class _Series:
         self.tables = [self._tables(dict(zip(ACTIONS, scores[t]))) for t in (0, 1)]
         # Log-odds for a champion that team s banned in the last game, when team t acts: [t, action, s].
         self.ban_weight = np.array([[(x.own_ban, x.their_ban)[::1 if t == 0 else -1] for x in scores[t]] for t in (0, 1)])
-        if lean:
-            self.bonus = np.exp(np.clip([lean.pick, lean.ban], -40, 40)).astype(np.float32)  # (action, game, n)
+        # What a team's lean multiplies the weights with: (action, game, n)
+        self.bonus = [np.exp(np.clip([x.pick, x.ban], -40, 40)).astype(np.float32) if x else None for x in leans]
 
     def _tables(self, scores: dict[str, Scores]) -> list[np.ndarray]:
         """For each step, when this team acts: all champions' weights for every set of open roles the two teams can have."""
@@ -165,14 +169,15 @@ class _Series:
             for step, (action, who) in enumerate(DRAFT_ORDER):
                 t = first if who == "first" else 1 - first
                 table, a, k = self.tables[t][step], ACTIONS.index(action), made[action][t]
-                if t == 0 and self.lean:
-                    table = table * self.bonus[a, g]
+                lean, bonus = self.leans[t], self.bonus[t]
+                if bonus is not None:
+                    table = table * bonus[a, g]
                 table.take(place[t] * len(AFTER[made["pick"][1 - t]]) + place[1 - t], axis=0, out=weight, mode="clip")
                 weight *= free
                 if remembers:
                     weight *= memory[t, a]
-                if t == 0 and self.lean:
-                    self._insist(weight, action, g, AFTER[made["pick"][0]][place[0]], (picks if action == "pick" else bans)[0, g, :, :k])
+                if lean:
+                    self._insist(weight, lean, action, g, AFTER[made["pick"][t]][place[t]], (picks if action == "pick" else bans)[t, g, :, :k])
                 weight *= luck[g, step]
                 choice = weight.view(np.int32).argmax(1)  # the same order when read as whole numbers, and faster
                 if g == 0 and step < len(self.drafted):
@@ -194,19 +199,19 @@ class _Series:
                 banned[s, rows, bans[s, g]], last[s] = True, bans[s, g]
         return Runs(np.stack([_seat(self.fit[t], picks[t]) for t in (0, 1)]), bans, locked, leads)
 
-    def _insist(self, weight: np.ndarray, action: str, game: int, open_: np.ndarray, ours: np.ndarray) -> None:
+    def _insist(self, weight: np.ndarray, lean: Lean, action: str, game: int, open_: np.ndarray, chosen: np.ndarray) -> None:
         """Put planned champions ahead of everything else together, however unpopular they are.
 
-        `ours` is what we have picked or banned in this game so far: (runs, k).
+        `chosen` is what the team has picked or banned in this game so far: (runs, k).
         """
-        plan = getattr(self.lean, f"plan_{action}")
+        plan = getattr(lean, f"plan_{action}")
         champions = np.flatnonzero(plan[game]) if plan is not None else []
         if len(champions):
             now = weight[:, champions]
             can = now > 0 if action == "ban" else (now > 0) & self.fits[open_][:, champions]
             place = plan[game].astype(int)
-            most = 1 if self.lean.most is None else self.lean.most[game, ACTIONS.index(action)]
-            can &= (place[champions] < 3) | ((place[ours] > 1).sum(1, keepdims=True) < most)
+            most = 1 if lean.most is None else lean.most[game, ACTIONS.index(action)]
+            can &= (place[champions] < 3) | ((place[chosen] > 1).sum(1, keepdims=True) < most)
             turn = np.where(can, place[champions], self.n + 3)
             can &= turn == turn.min(1, keepdims=True)
             weight[:, champions] = np.where(can, np.maximum(now, weight.sum(1, keepdims=True) * np.exp(INSIST)), now)
@@ -223,6 +228,12 @@ def off_comfort(model: DraftModel, team: str, played: np.ndarray) -> np.ndarray:
     """(games, runs, 5) True where the player in that role is on a champion outside their comfort pool."""
     comfort = model.comfort(team)
     return np.stack([~comfort[r][played[..., r]] for r in range(5)], axis=-1)
+
+
+def clear(difference: np.ndarray) -> bool:
+    """Is the average difference between two paired simulations positive, big enough to matter and not just noise?"""
+    mean = difference.mean()
+    return bool(mean >= LEAST and mean >= CLEAR * difference.std() / np.sqrt(len(difference)))
 
 
 def comfort_left(model: DraftModel, team: str, locked: np.ndarray) -> np.ndarray:

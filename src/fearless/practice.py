@@ -20,14 +20,12 @@ from . import planner
 from .config import ROLES
 from .draft import DraftModel
 from .rosters import Edits, apply_edits
-from .simulate import Lean, Runs, off_comfort, simulate
+from .simulate import Lean, Runs, clear, off_comfort, simulate
 
 RUNS = 600          # simulated series behind each figure on the practice page
 SCREEN = 1500       # and behind the choice of champions to try
 TRY = 3             # champions we try per player
 IN_USE = 0.015      # picked or banned in at least this share of games lately. Nobody would reach for the rest
-CLEAR = 3.0         # a difference counts from this many standard errors
-LEAST = 0.02        # and from this size
 
 
 def report(model: DraftModel, us: str, them: str, best_of: int = 5, games_played: int = 0, gone: set[str] | None = None,
@@ -37,7 +35,7 @@ def report(model: DraftModel, us: str, them: str, best_of: int = 5, games_played
 
     `ruled_out` holds, per player id, champions the coach says they won't play.
     """
-    games, late = _games(best_of, games_played)
+    games, late = planner.games_left(best_of, games_played)
     gone, known = gone or set(), [int(r) for r in np.flatnonzero(model.view(us).known)]
     model.view(them)  # build both views before the threads share them
 
@@ -128,18 +126,6 @@ def learn(model: DraftModel, team: str, learned: Mapping[int, Iterable[str]]) ->
 
 
 # ---- small helpers -----------------------------------------------------------------------------------
-def clear(difference: np.ndarray) -> bool:
-    """Is the average difference between two paired simulations positive, big enough to matter and not just noise?"""
-    mean = difference.mean()
-    return bool(mean >= LEAST and mean >= CLEAR * difference.std() / np.sqrt(len(difference)))
-
-
-def _games(best_of: int, played: int) -> tuple[list[int], list[int]]:
-    """The games still to play (from 0), and which of those are the late ones."""
-    games = list(range(played, best_of))
-    return games, [i for i, g in enumerate(games) if g in planner.late_games(best_of)] or [len(games) - 1]
-
-
 def _swap(first: str | None) -> str | None:
     return {"us": "them", "them": "us"}.get(first or "")
 
