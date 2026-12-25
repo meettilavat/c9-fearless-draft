@@ -68,7 +68,7 @@ def test_the_browser_gives_the_same_answers():
         f"/api/meetings?us={us}&them={them}", f"/api/follow/{a_series}", "/api/unknown")]
     questions += [("POST", path, json.dumps(body)) for path, body in (
         ("/api/plan", {"us": us, "them": them, "best_of": 3}), ("/api/practice", {"us": us, "them": them, "best_of": 3}),
-        ("/api/worth", {"us": us, "them": them, "best_of": 3, "role": "mid"}), ("/api/plan", {"us": us, "them": us}), ("/api/plan", {"us": us}),
+        ("/api/plan", {"us": us, "them": us}), ("/api/plan", {"us": us}),
         ("/api/scout", {"team": them}), ("/api/draft", {"us": us, "them": them}))]
 
     answers = in_the_browser(questions)["asked"]

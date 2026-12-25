@@ -59,19 +59,18 @@ def test_agents_can_tell_what_each_tool_is_for(client):
             assert "description" in parameter or "enum" in parameter, f"{t.name}: {name}"
 
 
-def test_whom_to_run_out_of_champions_and_what_to_take(ask, plan, foxes, kestrel):
+def test_whom_to_run_out_of_champions_and_what_to_take(ask, plan):
     text, best = ask("plan_series", them="kestrel"), plan["targets"][0]
     names = {p["role"]: p["player"] for p in plan["teams"][1]["players"]}
     often = mcp_server.pct(best["lean"])
     assert f"Best target: {names[best['role']]} ({best['role']}). {often} of games 3 to 5 off comfort" in text
     board = plan["boards"][f"{best['role']}:lean"]
-    worth = api.what_a_pick_is_worth(api.WorthRequest(us=foxes, them=kestrel, role=best["role"]))
-    first = [p["champion"] for p in worth["picks"] if p["clear"] and p["can"] is not False]
-    assert f"Take first in game 1: {first[0]} (+{mcp_server.whole(worth['picks'][0]['gain'] * 100)})" in text
+    order = [c["champion"] for c in best["order"]]
+    assert f"if it's gone the next one: {', '.join(order[:6])}" in text
     for game in range(5):  # the champions and numbers are the ones the app shows
         line = next(x for x in text.splitlines() if x.startswith(f"- Game {game + 1}:"))
-        assert (mcp_server.shares(board["take"][game]) if game else mcp_server.listed(first[:3], "or")) in line
-        assert ("Ban " in line) == bool(board["ban"][game])
+        assert [c for c, _ in board["take"][game]] == [order[game]] and f"Take {order[game]}" in line
+        assert f"Ban {mcp_server.shares(board['ban'][game])}" in line
     assert "Simulated" in text and "Off comfort means" in text and text.endswith(mcp_server.MADE_UP)
 
 
@@ -80,7 +79,7 @@ def test_a_series_that_has_started(ask):
     text = ask("plan_series", them="Kestrel Point", us="fox", played=[{"us": five, "them": other_five}],
                target="bot", how_hard="all in", picks_first="them", our_plan=[{"game": 2, "pick": ["draven"]}])
     assert "before game 2" in text and "Go after: Dumpling (bot)" in text and "- Game 1:" not in text
-    assert "Take Draven (" in text.split("- Game 2:")[1].splitlines()[0], "what the coach plans is what we take"
+    assert "Take Draven." in text.split("- Game 2:")[1].splitlines()[0], "what the coach plans is what we take"
     assert not any(c in text for c in ("Miss Fortune", "Jinx", "Picking first")), "gone, and the order is known"
 
 

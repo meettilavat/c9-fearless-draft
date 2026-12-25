@@ -330,22 +330,31 @@ test('one undo takes a whole paste back', () => {
 
 // ---- text for a chat ----
 
-test('the plan as text', () => {
+test('the plan as text says what the sheet shows', () => {
+  const order = ['Syndra', 'Azir', 'Viktor', 'Orianna'].map((champion) => ({ champion }))
   const plan = {
-    games: [2, 3], late: [3], runs: 400, best_of: 3, played: [],
+    games: [2, 3], late: [3], runs: 400, best_of: 3, played: [], bans: { lean: 1, commit: 3 },
     teams: [{ id: 't0', name: 'Copper Foxes', players: [] }, { id: 't3', name: 'Lantern Row', players: [{ role: 'mid', player: 'Goblet' }] }],
-    targets: [{ role: 'mid', normal: 0.3, lean: 0.452, commit: 0.6, cost: { lean: 0, commit: 0 } }],
-    boards: { none: { take: [[], []], ban: [[], []] }, 'mid:lean': { take: [[['Azir', 0.4], ['Ahri', 0.3]], [['Syndra', 0.2]]], ban: [[], [['Viktor', 0.3, 0.8]]] } },
+    targets: [{ role: 'mid', order, normal: 0.3, lean: 0.452, commit: 0.6, cost: { lean: 0, commit: 0 } }],
+    boards: {
+      none: { take: [[], []], ban: [[['Vi', 0.3]], [['Vi', 0.4]]] },
+      'mid:lean': { take: [[['Syndra', 1]], [['Azir', 0.8]]], ban: [[['Vi', 0.3], ['Rell', 0.2]], [['Viktor', 0.5], ['Vi', 0.2]]] },
+    },
   } as unknown as PlanData
-  const series = { ...newSeries('t0', 't3', 3), wants: { 2: { pick: ['Ahri', 'Vi'], ban: [] } } }
+  const series = { ...newSeries('t0', 't3', 3), wants: { 2: { pick: ['Ahri'], ban: [] }, 3: { pick: ['Azir'], ban: ['Zac'] } } }
   assert.equal(planText(plan, series), [
     'Copper Foxes against Lantern Row, best of 3',
     'Go after Goblet (mid): off their comfort champions 45% of the time in game 3 of 400 simulated series, instead of 30%.',
-    'Game 2: take Ahri and Vi, or else Azir. Ban as usual.',
-    'Game 3: take Syndra. Ban Viktor.',
+    'Game 2: take Ahri and Syndra, ban Vi and Rell.',
+    'Game 3: take Azir, ban Zac, Viktor and Vi.',
+    'If a pick is gone, take the next, and after the last Viktor and Orianna.',
   ].join('\n'))
+  const last = { ...plan, games: [3], boards: { ...plan.boards, 'mid:lean': { ...plan.boards['mid:lean'], take: [[['Azir', 0.8]]], ban: [[['Vi', 0.2]]] } } } as PlanData
+  assert.match(planText(last, series), /\nGame 3: take Azir, ban Zac and Vi\.\nIf Azir is gone, take Syndra, Viktor or Orianna\.$/)
+  assert.match(planText({ ...last, targets: [{ ...last.targets[0], order: [order[1]] }] } as PlanData, series), /ban Zac and Vi\.$/) // nothing else to take
   assert.match(planText(plan, { ...series, target: null }), /Draft normally/)
-  const without = planText(plan, series, ['Teemo', 'Vi']).split('\n') // Vi is in the coach's plan, but nobody can take it now
-  assert.equal(without[2], 'Game 2: take Ahri, or else Azir. Ban as usual.')
-  assert.equal(without.at(-1), 'Disabled: neither team can pick or ban Teemo or Vi.')
+  const without = planText(plan, series, ['Ahri', 'Teemo']).split('\n') // Ahri is in the coach's plan, but nobody can take it now
+  assert.equal(without[2], 'Game 2: take Syndra, ban Vi and Rell.')
+  assert.equal(without.at(-1), 'Disabled: neither team can pick or ban Ahri or Teemo.')
+  assert.match(planText(plan, series, [], (c) => c === 'Zac'), /\nGame 3: take Azir, ban Viktor and Vi\.\n[^\n]*$/) // a champion no player has any more
 })

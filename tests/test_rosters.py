@@ -116,6 +116,20 @@ def test_a_disabled_champion_is_gone_from_the_first_game_on(model, teams, star):
     assert all(c["gone"] == (c["champion"] == star) for row in draft["pools"]["them"] for c in row["champions"])
 
 
+def test_the_plan_goes_on_without_a_champion_we_were_going_to_take(teams):
+    """It leaves the target's list, and what we take and ban, even if the coach still has it in the plan."""
+    us, them = teams
+    best = api.series_plan(api.PlanRequest(us=us, them=them))["targets"][0]
+    first, *others = [c["champion"] for c in best["order"]]
+    plan = api.series_plan(api.PlanRequest(us=us, them=them, wants={1: {"pick": [first]}, 3: {"ban": [first]}}, edits=Edits(disabled=[first])))
+    order = [c["champion"] for t in plan["targets"] if t["role"] == best["role"] for c in t["order"]]
+    assert set(order) == set(others)
+    for strength in ("lean", "commit"):
+        board = plan["boards"][f"{best['role']}:{strength}"]
+        assert [take[0][0] for take in board["take"]] == order[:5], "one of the others in every game, the first one as well"
+        assert all(len(ban) == 3 and first not in [c for c, _ in ban] for ban in board["ban"])
+
+
 def test_a_game_from_before_it_was_disabled_still_counts(model, teams, star):
     five = [star, *(c for c in model.champions if c != star)][:5]
     p = api.series_plan(api.PlanRequest(us=teams[0], them=teams[1], played=[{"us": five, "them": []}], edits=Edits(disabled=[star])))
@@ -126,7 +140,7 @@ def test_whoever_simulates_with_the_coachs_model_never_sees_it(model, teams, sta
     """Even without passing it on as gone, and even if the plan still has it."""
     m = apply_edits(model, Edits(disabled=[star]))
     i = m.cidx[star]
-    plan = planner.make_lean(m, teams[1], [0, 1, 2], 3, wants={g: {"pick": [star], "ban": [star]} for g in range(3)})
+    plan = planner.make_lean(m, [0, 1, 2], {g: {"pick": [star], "ban": [star]} for g in range(3)})
     usual, sim = simulate(model, *teams, games=3, runs=200, seed=1), simulate(m, *teams, games=3, runs=200, seed=1, lean=plan)
     assert (usual.played == i).any() and (usual.bans == i).any()
     assert not (sim.played == i).any() and not (sim.bans == i).any()
@@ -149,7 +163,7 @@ def test_a_champion_nobody_has_played_is_usable_once_a_player_has_it(model, team
     alone = simulate(m, *teams, games=3, runs=400, seed=1)
     assert (alone.played == i).any((1, 3)).mean() < 0.05
     if side == 0:
-        sim = simulate(m, *teams, games=3, runs=400, seed=1, lean=planner.make_lean(m, teams[1], [0, 1, 2], 3, wants={1: {"pick": [NEW]}}))
+        sim = simulate(m, *teams, games=3, runs=400, seed=1, lean=planner.make_lean(m, [0, 1, 2], {1: {"pick": [NEW]}}))
         assert (sim.played[0, 1, :, 1] == i).mean() > 0.9 and not (np.delete(sim.played[0, 1], 1, axis=1) == i).any()
 
     # and in a live draft it takes its role
@@ -179,7 +193,7 @@ def test_its_role_comes_from_the_players_who_have_it(model, teams):
 
 def test_a_missed_ban_is_never_a_ban_of_the_new_champion(model, teams):
     m = apply_edits(model, Edits(pools={model.lineup[teams[0]]["top"]: {NEW: "ready"}}))
-    plan = planner.make_lean(m, teams[1], [0], 1, wants={0: {"pick": [NEW]}})
+    plan = planner.make_lean(m, [0], {0: {"pick": [NEW]}})
     sim = simulate(m, *teams, games=1, runs=200, seed=1, lean=plan, first="us", drafted=["", "", ""])
     assert (sim.played[0, 0, :, 0] == m.cidx[NEW]).mean() > 0.9
 
@@ -189,7 +203,7 @@ def test_disabled_and_new_at_once(model, teams):
     m = apply_edits(model, Edits(pools={model.lineup[teams[0]]["top"]: {NEW: "main"}}, disabled=[NEW]))
     later = practice.learn(m, teams[0], {2: ["Azir"]})
     assert later.disabled == {NEW} and NEW in later.cidx and later.comfort(teams[0])[0, later.cidx[NEW]]
-    plan = planner.make_lean(later, teams[1], [0], 1, wants={0: {"pick": [NEW]}})
+    plan = planner.make_lean(later, [0], {0: {"pick": [NEW]}})
     assert not (simulate(later, *teams, games=1, runs=200, lean=plan).played == later.cidx[NEW]).any()
 
 

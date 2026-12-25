@@ -59,16 +59,34 @@ export interface Board {
   late_them: number[]
   late_us: number | null
   all_us: number | null
-  take?: Share[][]
-  ban?: [champion: string, share: number, free: number][][]
+  took: number[][] // [game][role] how many comfort champions of that opponent we pick
+  take: Share[][] // by game: what we take from the target, and how often it is still there before that game
+  ban: Share[][] // by game: three bans, those at the target first, and how often we make them
 }
-export interface Target { role: Role; normal: number; lean: number; commit: number; cost: Record<Strength, number> }
+/** One of the target's comfort champions that one of our own players could play. */
+export interface Theirs {
+  champion: string
+  late: number // how often the target ends up on it late in the series if we draft normally
+  player: string | null // who of ours would play it
+  stage_games: number
+  can: boolean | null // null: we don't know what our player can play
+  comfort: boolean // is it a comfort champion of our player too?
+}
+export interface Target {
+  role: Role
+  order: Theirs[] // the best to take first
+  normal: number
+  lean: number
+  commit: number
+  cost: Record<Strength, number>
+}
 export type Gain = [champion: string, whenFirst: number, whenSecond: number]
 export interface PlanData {
   games: number[]
   late: number[]
   runs: number
   best_of: number
+  bans: Record<Strength, number> // how many of our bans go at the target in each late game
   teams: { id: string; name: string; players: Player[] }[]
   targets: Target[]
   boards: Record<string, Board>
