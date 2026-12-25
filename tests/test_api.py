@@ -131,7 +131,7 @@ def test_published_results_back_up_what_the_proof_page_says():
         assert p["series"]["high_third"] > 3 * p["series"]["low_third"], "it knows who is safe"
         for kind in ("pick", "ban"):
             model, popular = p["actions"][kind]["model"], p["actions"][kind]["popular_open"]
-            assert 0.45 < model["top5"] < 0.6, "it sees half of all picks and bans coming"
+            assert model["top5"] > 0.5, "it sees more than half of all picks and bans coming"
             assert model["top5"] > popular["top5"] + 0.03, "the most popular champions for the open roles do worse"
         strength, with_draft = p["winners"]["strength"], p["winners"]["strength_and_draft"]
         assert abs(with_draft["accuracy"] - strength["accuracy"]) < 0.02, "it can't tell you who wins"

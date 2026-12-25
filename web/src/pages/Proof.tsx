@@ -134,10 +134,10 @@ function Named({ d, e }: { d: Results; e: Evidence }) {
 function Guesses({ d }: { d: Results }) {
   return (
     <section>
-      <h2>It sees half of all picks and bans coming</h2>
+      <h2>It sees more than half of all picks and bans coming</h2>
       <p className="measure">
-        Before every turn in a draft the app makes a list of guesses. About half the time, the champion they really picked or banned is among its top
-        five. Naming the most popular champions for the roles that are still open does worse.
+        Before every turn in a draft the app makes a list of guesses. More than half the time, the champion they really picked or banned is among its
+        top five. Naming the most popular champions for the roles that are still open does worse.
       </p>
       <p className="keys">
         <span className="key"><i className="dot normal" />Most popular for the open roles</span>
