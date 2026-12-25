@@ -1,4 +1,4 @@
-/* The plan prints as one landscape sheet for the draft table, the scouting report as two upright pages.
+/* The plan prints as one landscape sheet for the draft table, the scouting report as an upright page.
    Names are written out: paper has no tooltips. */
 .paper { display: none; }
 @media print {
@@ -48,15 +48,17 @@
   /* the scouting report */
   @page report { size: A4 portrait; margin: 11mm 12mm; }
   .surface:has(.scout-head) { page: report; }
-  .scout-head .lead { max-width: none; margin-top: 3px; font-size: 12px; }
-  .fresh > section { margin-top: 15px; }
-  .fresh > section > h2 { margin-bottom: 6px; }
+  .fresh > section { margin-top: 12px; }
+  .fresh > section > h2 { margin-bottom: 5px; }
+  .fresh > section > h2 + .hint { margin: -4px 0 6px; }
   .scout-head ~ section .hint { font-size: 9.5px; line-height: 1.35; }
-  .standouts, .habits, .openings { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 22px; margin-bottom: 0; }
-  .standouts li, .standouts li[data-more] { display: block; break-inside: avoid; }
+  .standouts, .habits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 22px; margin-bottom: 0; }
+  .standouts li { break-inside: avoid; }
+  .standouts + p { margin-top: 6px; }
+  .standouts li:nth-child(n + 7), .split .results li:nth-child(n + 7) { display: none; }
   .standouts b { font-size: 12.5px; }
   .standouts p { margin-top: 1px; font-size: 10.5px; }
-  .roster, .results, .split tbody { border-top-width: 2.5px; }
+  .roster, .results { border-top-width: 2.5px; }
   .roster li { grid-template-columns: 128px minmax(0, 1fr); gap: 2px 14px; padding: 5px 0; break-inside: avoid; }
   .roster small { font-size: 10px; }
   .roster + .hint { margin-top: 5px; }
@@ -64,22 +66,18 @@
   .counts .magnet { --size: 21px !important; }
   .counts small { display: none; }
   .counts .paper { width: 100%; line-height: 1.35; }
-  .habits, .openings, .split { break-inside: avoid; }
-  .openings { margin-top: 12px; }
-  .openings .counts, .openings .bars, .ranking { margin-top: 4px; }
+  .habits, .split { break-inside: avoid; }
+  .openings { gap: 7px; }
+  .openings small { font-size: 10px; }
+  .openings .counts, .ranking { margin-top: 4px; }
   .ranking li { grid-template-columns: 20px minmax(0, 1fr) 40%; gap: 6px; padding: 1.5px 0; }
   .ranking .magnet { --size: 19px !important; }
-  .bars { gap: 2px; }
+  .bars, .split .bars { gap: 5px; }
   .bars > div { grid-template-columns: 48px 1fr; gap: 6px; }
-  .split { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 12px 28px; }
+  .split { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; }
   .split .hint { margin: 2px 0 5px; }
-  .split th, .split td { padding: 4px 6px; }
-  .split thead th { font-size: 11px; }
-  .by-game td:first-child, .by-game th[scope='row'] { width: 88px; }
   .stroke i { bottom: -4px; height: 7px; width: 2px; }
-  .setups td { font-size: 13px; }
   .side { width: 9px; height: 9px; margin-right: 6px; }
-  .macro b[data-far] { box-shadow: 0 0 0 2px var(--mark); }
   .results a { grid-template-columns: 32px 1fr auto; gap: 6px; padding: 3.5px 0; }
   .results b { font-size: 12px; }
   .results small { font-size: 10px; }

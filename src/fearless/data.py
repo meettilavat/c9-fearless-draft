@@ -19,8 +19,6 @@ DRAFT_ORDER: list[tuple[str, str]] = [
     ("ban", "second"), ("ban", "first"), ("ban", "second"), ("ban", "first"),
     ("pick", "second"), ("pick", "first"), ("pick", "first"), ("pick", "second"),
 ]
-# In 2025 the leagues of the Americas had other names.
-SAME_LEAGUE = {"LTA North": "LCS", "LTA South": "CBLOL"}
 
 
 def other(side: str) -> str:
@@ -30,6 +28,10 @@ def other(side: str) -> str:
 def draft_order(first_side: str = "blue") -> list[tuple[str, str]]:
     """(action, side) for each of the 20 steps when `first_side` has first pick."""
     return [(action, first_side if who == "first" else other(first_side)) for action, who in DRAFT_ORDER]
+
+
+# In 2025 two leagues went by another name.
+RENAMED = {"LTA North": "LCS", "LTA South": "CBLOL"}
 
 
 def league_of(event: str) -> str:
@@ -84,6 +86,10 @@ class Game:
     @property
     def league(self) -> str:
         return league_of(self.event)
+
+    @property
+    def league_now(self) -> str:
+        return RENAMED.get(self.league, self.league)
 
     def side_of(self, team_id: str) -> str:
         return "blue" if team_id == self.blue else "red"
@@ -213,7 +219,7 @@ class Store:
         """The league a team plays in at home: where it played most in the year up to its last game, which may have been at
         Worlds. A team that only came to a cup or two has none."""
         games = self.games_by_team.get(team_id, [])
-        year = [SAME_LEAGUE.get(g.league, g.league) for g in games if g.started_at > games[-1].started_at - timedelta(days=365)]
+        year = [g.league_now for g in games if g.started_at > games[-1].started_at - timedelta(days=365)]
         league, played = Counter(year).most_common(1)[0] if year else ("", 0)
         return league if played >= 12 else ""  # fewer than any league has in a season
 

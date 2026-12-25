@@ -48,6 +48,45 @@ Content-Type: application/json
     });
 %}
 
+### Everybody else in our league, the team with the smallest champion pool first
+POST {{host}}/api/league
+Content-Type: application/json
+
+{"us": "{{us}}"}
+
+> {%
+    client.test("We aren't our own opponent", () => {
+        const {teams} = response.body;
+        client.assert(teams.length > 0 && teams.every((t) => t.id !== client.global.get("us")));
+    });
+%}
+
+### Where one of them would break if we went after them
+POST {{host}}/api/league/row
+Content-Type: application/json
+
+{"us": "{{us}}", "them": "{{them}}", "best_of": 3}
+
+> {%
+    client.test("The most exposed player comes first", () => {
+        const {targets} = response.body;
+        client.assert(targets.length > 0 && targets.every((t, i) => !i || t.lean <= targets[i - 1].lean));
+    });
+%}
+
+### And where we would break
+POST {{host}}/api/league/ours
+Content-Type: application/json
+
+{"us": "{{us}}", "best_of": 3}
+
+> {%
+    client.test("The most exposed of us comes first", () => {
+        const {opponents, players} = response.body;
+        client.assert(opponents > 0 && players.every((p, i) => !i || p.lean <= players[i - 1].lean));
+    });
+%}
+
 ### Plan a best of five
 POST {{host}}/api/plan
 Content-Type: application/json
