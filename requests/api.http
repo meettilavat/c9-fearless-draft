@@ -224,9 +224,9 @@ GET {{host}}/api/meetings?us={{us}}&them={{them}}
 GET {{host}}/api/proof
 
 > {%
-    client.test("Better than a list of popular champions", () => {
+    client.test("Better than the most popular champions for the roles that are still open", () => {
         const {pick, ban} = response.body.actions;
-        client.assert(pick.model.top5 > pick.popular.top5 && ban.model.top5 > ban.popular.top5);
+        client.assert(pick.model.top5 > pick.popular_open.top5 && ban.model.top5 > ban.popular_open.top5);
     });
 %}
 
@@ -234,9 +234,11 @@ GET {{host}}/api/proof
 GET {{host}}/api/evidence
 
 > {%
-    client.test("The more they lost, the more often they were off comfort", () => {
-        const real = response.body.taken.levels.map((level) => level.happened);
-        client.assert(real.length === 4 && real.every((r, i) => i === 0 || r > real[i - 1]), `${real}`);
+    client.test("The more they lost, the more often they were off comfort, on both records", () => {
+        for (const record of [response.body, response.body.public]) {
+            const real = record.taken.levels.map((level) => level.happened);
+            client.assert(real.length === 4 && real.every((r, i) => i === 0 || r > real[i - 1]), `${real}`);
+        }
     });
 %}
 

@@ -206,6 +206,7 @@ def test_scouting_a_team_a_player_and_a_past_series(ask):
 def test_how_accurate_is_about_real_matches_even_in_the_demo(ask):
     text = ask("how_accurate")
     assert f"{api.proof()['games']} real LCS and LEC games" in text and mcp_server.MADE_UP not in text
+    assert f"in {api.evidence()['public']['series']} other series" in text
 
 
 def talk(server: list[str], env: dict[str, str], tool: str, **arguments) -> str:

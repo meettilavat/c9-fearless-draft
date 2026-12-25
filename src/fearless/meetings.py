@@ -39,7 +39,10 @@ def history(us: str, them: str) -> list[Series]:
 
 
 def morning(series: Series) -> datetime:
-    return datetime(series.scheduled.year, series.scheduled.month, series.scheduled.day, tzinfo=timezone.utc)
+    """The start of the day it was played. A few series scheduled for midnight began an hour before it. Going by the schedule,
+    the model would know their first games already."""
+    began = min([series.scheduled, *(g.started_at for g in series.games)])
+    return datetime(began.year, began.month, began.day, tzinfo=timezone.utc)
 
 
 def look_back(model: DraftModel, series: Series, us: str, them: str, runs: int = planner.RUNS) -> dict:
@@ -54,8 +57,9 @@ def look_back(model: DraftModel, series: Series, us: str, them: str, runs: int =
         r = ROLES.index(call)
         for board, key in (("none", "took_normal"), (f"{call}:lean", "took_lean")):
             players[r][key] = round(sum(game[r] for game in plan["boards"][board]["took"][:len(games)]), 1)
-    return {"series_id": series.series_id, "date": morning(series).date().isoformat(), "stage": series.stage, "best_of": length,
-            "score": [series.wins(us), series.wins(them)], "late": plan["late"], "call": call or None, "players": players}
+    return {"series_id": series.series_id, "date": morning(series).date().isoformat(), "event": series.event, "stage": series.stage,
+            "best_of": length, "score": [series.wins(us), series.wins(them)], "late": plan["late"], "call": call or None,
+            "players": players}
 
 
 def _player(model: DraftModel, games: list[Game], us: str, them: str, r: int, target: dict | None, forecast: list[float]) -> dict:

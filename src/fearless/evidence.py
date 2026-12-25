@@ -3,20 +3,27 @@
 The planner rests on one claim: take a player's champions and they end up on ones they haven't played on stage. Players
 use up their own pools too, so here we look at the champions the other team took from them, in series since March 2025.
 
+It was measured on the licensed GRID data first. The public record then has leagues and dates which that data doesn't, so
+the same questions get a second answer from matches nobody had looked at. The two are never put together: each run reads
+one source and writes its own file.
+
 1. Taken. How much more often is a player off comfort once the opponent has taken their champions? Every player is
    compared with their own average, with the game number, the size of their pool and what their own team had used held
-   constant. Next to it stands what the app says for the same games, knowing only which champions were gone.
+   constant. Next to it stands what the app says for the same games, knowing only which champions were gone. Plain counts
+   say the same, among players who know about equally many champions.
 2. Bans. The same for bans aimed at them in that game, next to whole simulated series.
 3. Placebos. Things that shouldn't matter if the lost champions are the cause.
 4. Habit. Do teams already go after one player? Compared with simulated drafts in which nobody does.
 5. Calls. The player the plan would have named before every best of 3 and 5: were they off comfort as often as it said?
-6. What we looked for and didn't find: less gold in lane, more wins for the fuller pools, early habits on the map. Gold
-   and positions aren't in the index, so this part reads the first minutes of every feed.
+   Worlds 2026 stands on its own. The model was made from data that ended before it began, and never saw it.
+6. What we looked for and didn't find: fewer wins with players off comfort, more wins for the fuller pools, less gold in
+   lane, early habits on the map. Gold and positions aren't in the index, so that part reads the first minutes of every
+   feed. Only GRID has those.
 
-Everything is walk-forward: pools and forecasts only know earlier days. The answers go to evidence.json, which holds
-aggregates and no match data, and the app shows them on its Proof page.
+Everything is walk-forward: pools and forecasts only know earlier days. The answers go to evidence.json or
+evidence_public.json, which hold aggregates and no match data, and the app shows both on its Proof page.
 
-Run:  uv run fearless-evidence      (a few minutes with the GRID data)
+Run:  uv run fearless-evidence      (a few minutes. FEARLESS_SOURCE says which matches)
 """
 from __future__ import annotations
 
@@ -31,22 +38,51 @@ import numpy as np
 from compression import zstd
 
 from . import draft as dm
-from .config import DATA_DIR, DEMO, RESULTS_PATH, ROLES
-from .data import Game, Store, get_store
+from .config import DATA_DIR, DEMO, ROLES, SOURCE, shipped
+from .data import Game, Series, Store, get_store
 from .index import read_csv
 from .meetings import best_of, look_back, played, summary
+from .planner import RUNS
 from .simulate import off_comfort, simulate
 from .walk import map_days
 from .winners import K, _fit
 
-EVIDENCE_PATH = RESULTS_PATH.with_name("evidence.json")
 SINCE = datetime(2025, 3, 1, tzinfo=timezone.utc)  # as in train.py, the first two months only fill the pools
 MIN_POOL = 3        # with one or two comfort champions, losing one says little
-SERIES_RUNS = 60    # simulated series per real one
+POOLS = (MIN_POOL, 6, 9, 11, 14)  # where each group of players begins who know about equally many champions, for plain counts
+SERIES_RUNS = 20 if SOURCE == "public" else 60  # simulated series per real one. With more real ones, fewer will do
 GAME_RUNS = 200     # simulated drafts per real game, starting from the champions really gone
-PLAN_RUNS = 150     # simulated series per option of a plan, a quarter of what the app uses
-WORKERS = 4
+PLAN_RUNS = 150     # simulated series per option of a plan. With fewer, luck picks the target and its forecast comes out low
+WORKERS = 3
 Table = dict[str, np.ndarray]
+
+
+# ---- which series count ------------------------------------------------------------------------------
+# Decided from names, dates and rules alone, before we saw any result from the public record.
+REGIONS = {"LPL": "China", "LCK": "Korea", "KeSPA Cup": "Korea", "LCP": "Pacific", "LEC": "Europe", "LCS": "Americas",
+           "LTA": "Americas", "LTA North": "Americas", "LTA South": "Americas", "LTA Cross-Conference": "Americas",
+           "CBLOL": "Americas", "First Stand": "International", "MSI": "International", "EWC": "International", "Worlds": "International"}
+# What the licensed data covers. It has only a few series of the LCS summer of 2026, but then all of it stays out.
+GRID_HAS = (("LCK", "2025-01-15", "2025-09-28"), ("LEC", "2025-01-18", "2025-09-28"), ("LEC", "2026-01-17", "2026-06-07"),
+            ("LTA", "2025-01-25", "2025-09-28"), ("LCS", "2026-01-24", "2026-10-12"))
+
+
+def region(s: Series) -> str:
+    """Where a series counts: a part of the world, "shared" if the licensed data has it too, "aside" if it can't tell us anything.
+
+    Aside is the Demacia Cup, where all champions came back for the deciding game, and what isn't club teams on a stage, which
+    is where comfort is counted: the national teams of the Nations Cup and the online qualifiers for the Esports World Cup.
+    """
+    if SOURCE != "public":
+        return REGIONS.get(s.league, s.league)
+    day = s.scheduled.date().isoformat()
+    if any(s.league.startswith(league) and first <= day <= last for league, first, last in GRID_HAS):
+        return "shared"
+    return "aside" if "Qualifier" in s.event else REGIONS.get(s.league, "aside")
+
+
+def at_worlds(s: Series) -> bool:
+    return s.league == "Worlds" and s.scheduled.year == 2026
 
 
 # ---- one row per player and game ------------------------------------------------------------------
@@ -57,10 +93,10 @@ def one_day(store: Store, day: datetime, games: list[Game]) -> list[tuple[list[d
     model = dm.DraftModel(store, as_of=day) if several else None
     out = []
     for s in several:
-        teams = (played(s)[0].blue, played(s)[0].red)
-        sides = (teams, teams[::-1]) if best_of(s) > 1 else ()
-        looks = [look_back(model, s, us, them, PLAN_RUNS) for us, them in sides]
-        out.append((series_rows(store, model, played(s), teams, day), looks))
+        teams, place = (played(s)[0].blue, played(s)[0].red), region(s)
+        sides = (teams, teams[::-1]) if best_of(s) > 1 and place not in ("shared", "aside") else ()
+        looks = [look_back(model, s, us, them, RUNS if at_worlds(s) else PLAN_RUNS) for us, them in sides]
+        out.append(([{**row, "region": place} for row in series_rows(store, model, played(s), teams, day)], looks))
     return out
 
 
@@ -101,20 +137,22 @@ def _player(m: dm.DraftModel, series: list[Game], teams: tuple[str, str], t: int
     def share(names: set[str]) -> float:
         return float(sum(usual[m.cidx[c]] for c in names if c in m.cidx))
 
-    def count(names: set[str]) -> int:
-        return sum(bool(comfort[m.cidx[c]]) for c in names if c in m.cidx)
+    def count(names: set[str], which: np.ndarray = comfort) -> int:
+        return sum(bool(which[m.cidx[c]]) for c in names if c in m.cidx)
 
+    foreign = (m.role_dist[r] > 0.15) & ~comfort  # champions of their role, by the same rule as in `comfort`, but not theirs
     picked = [{who: {p.champion for p in g.picks if p.team_id == who} for who in teams} for g in series]
     own, theirs = np.zeros(SERIES_RUNS), np.zeros(SERIES_RUNS)  # the same two shares in the simulated series
     sim_picks = [usual[sim.played[k]].sum(-1) for k in (t, 1 - t)]  # each (games, runs)
+    sim_theirs, sim_foreign = (which[sim.played[1 - t]].sum(-1) for which in (comfort, foreign))
     rows = []
     for i, g in enumerate(series):
         used = {c for p in picked[:i] for c in p[team]}
         taken = {c for p in picked[:i] for c in p[foe]}
         now = picked[i][team] | picked[i][foe]
         later = {c for p in picked[i + 1:] for c in p[foe]}
-        lane = {p.champion for h in series[:i] for p in h.picks if p.team_id == foe and p.role == role}
         elsewhere = {p.champion for h in before[:i] for p in h.picks if p.team_id == foe}
+        liked = [m.cidx[c] for c in elsewhere if c in m.cidx]
         me = next((p for p in g.picks if p.team_id == team and p.role == role), None)
         if me and me.player_id == player:
             c = m.cidx.get(me.champion)
@@ -124,11 +162,12 @@ def _player(m: dm.DraftModel, series: list[Game], teams: tuple[str, str], t: int
                 "off": c is None or not comfort[c], "said": float(said[i][t][r]),
                 "own": share(used), "taken": share(taken), "taken_n": count(taken),
                 "bans": share({d.champion for d in g.draft if d.action == "ban" and d.team_id == foe}), "taken_now": count(picked[i][foe]),
-                "lane_his": count(lane), "lane_other": len(lane) - count(lane), "elsewhere": share(elsewhere - used - taken),
+                "foreign_n": count(taken, foreign), "elsewhere": share(elsewhere - used - taken),
                 "later": share(later), "still_open": 1 - share(used | taken | now),
                 "sim": {"off": ~comfort[sim.played[t, i, :, r]], "own": own.copy(), "taken": theirs.copy(),
-                        "bans": usual[sim.bans[1 - t, i]].sum(-1), "taken_now": comfort[sim.played[1 - t, i]].sum(-1),
-                        "later": sim_picks[1][i + 1:].sum(0),
+                        "bans": usual[sim.bans[1 - t, i]].sum(-1), "taken_now": sim_theirs[i],
+                        "taken_n": sim_theirs[:i].sum(0), "foreign_n": sim_foreign[:i].sum(0),
+                        "later": sim_picks[1][i + 1:].sum(0), "elsewhere": ~sim.locked[i][:, liked] @ usual[liked],
                         "still_open": 1 - own - theirs - sim_picks[0][i] - sim_picks[1][i]}})
         own += sim_picks[0][i]
         theirs += sim_picks[1][i]
@@ -185,7 +224,10 @@ def per_ten(t: Table, *columns: str, y: str = "off") -> list[dict]:
 
 
 def levels(t: Table, top: int = 3) -> list[dict]:
-    """Off comfort by how many of their champions the opponent had taken: what happened, and what we said."""
+    """Off comfort by how many of their champions the opponent had taken: what happened, and what we said.
+
+    These are rates for the average player at the average point of a series, not counts. See `counted` for those.
+    """
     group = np.minimum(t["taken_n"], top)
     size = np.bincount(group, minlength=top + 1)
     out = [{"taken": k, "n": int(size[k])} for k in range(top + 1)]
@@ -195,6 +237,20 @@ def levels(t: Table, top: int = 3) -> list[dict]:
         level = t[y].mean() + step - (step * size).sum() / size.sum()
         for row, v in zip(out, level):
             row[name] = round(float(v), 3)
+    return out
+
+
+def counted(t: Table) -> list[dict]:
+    """The same steps as plain counts, which anybody can repeat, for players who know about equally many champions.
+
+    Over everybody they look flat. Players who know many champions lose more of them, and cope better.
+    """
+    out = []
+    for least, most in zip(POOLS, [*(n - 1 for n in POOLS[1:]), None]):
+        here = where(t, (t["pool"] >= least) & (t["pool"] <= (most or np.inf)))
+        group = np.minimum(here["taken_n"], 3)
+        out.append({"from": least, "to": most, "levels": [
+            {"taken": k, "n": int((group == k).sum()), "off": int(here["off"][group == k].sum())} for k in range(4)]})
     return out
 
 
@@ -208,6 +264,16 @@ def drained(t: Table, edges: tuple[float, ...] = (0, .1, .2, .3, .4, 1.01)) -> l
         out.append({"from": lo, "to": min(hi, 1), "n": int(m.sum()), "said": round(float(t["said"][m].mean()), 3),
                     "happened": round(float(t["off"][m].mean()), 3)})
     return out
+
+
+def placebo_role(t: Table) -> list[dict]:
+    """The opponent takes about one champion of a player's role every game. Does it matter whether the player plays it?
+
+    First: one of theirs instead of one they don't play. Second: one they don't play instead of one of another role. That can
+    even help a little, in simulated series too, because it's one way less to end up off comfort.
+    """
+    each, error = compare(t, [t["taken_n"], t["taken_n"] + t["foreign_n"]])
+    return [_row(a * 100, b * 100, len(t["off"])) for a, b in zip(each, error)]
 
 
 def placebo_later(t: Table) -> dict:
@@ -237,17 +303,30 @@ def focus(rows: list[dict]) -> dict:
             "error": round(float(gap.std() / len(gap) ** 0.5), 2)}
 
 
+def by_region(t: Table) -> dict[str, dict]:
+    """The main result for each part of the world, the one with the most series first."""
+    out = {}
+    for name in np.unique(t["region"]):
+        here = where(t, t["region"] == name)
+        out[str(name)] = {"series": len(np.unique(here["series"])), "players": len(np.unique(here["player"])),
+                          "happened": per_ten(here, "taken")[0], "levels": levels(here, 2)}
+    return dict(sorted(out.items(), key=lambda x: -x[1]["series"]))
+
+
 def calls(looks: list[dict]) -> dict:
-    """The player the plan would have named: off comfort as often as it said? The error is clustered by series."""
-    miss = defaultdict(lambda: np.zeros(2))
-    for m in looks:
-        for p in (p for p in m["players"] if p["role"] == m["call"]):
-            for g in (g for n, g in enumerate(p["games"], 1) if n in m["late"] and g["off"] is not None):
-                miss[m["series_id"]] += (g["off"] - g["said"], 1)
-    off, n = np.array(list(miss.values())).T
-    gap = off.sum() / n.sum()
-    return {"plans": sum(bool(m["call"]) for m in looks), "gap": round(float(gap), 3),
-            "error": round(float(((off - gap * n) ** 2).sum() ** 0.5 / n.sum()), 3), **summary(looks)}
+    """The player the plan would have named: off comfort as often as it said? And all five? The errors are clustered by series."""
+    out = {"plans": sum(bool(m["call"]) for m in looks)}
+    for who, more in (("named", ""), ("all", "_all")):
+        miss = defaultdict(lambda: np.zeros(2))
+        for m in looks:
+            for p in (p for p in m["players"] if who == "all" or p["role"] == m["call"]):
+                for g in (g for n, g in enumerate(p["games"], 1) if n in m["late"] and g["off"] is not None):
+                    miss[m["series_id"]] += (g["off"] - g["said"], 1)
+        off, n = np.array(list(miss.values())).T
+        gap = off.sum() / n.sum()
+        out |= {f"series{more}": len(miss), f"gap{more}": round(float(gap), 3),
+                f"error{more}": round(float(((off - gap * n) ** 2).sum() ** 0.5 / n.sum()), 3)}
+    return out | summary(looks)
 
 
 def taken(rows: list[dict]) -> dict:
@@ -256,23 +335,25 @@ def taken(rows: list[dict]) -> dict:
     after, sim_after = where(real, real["game"] > 1), where(sim, sim["game"] > 1)
 
     def both(t: Table) -> dict:
-        lane, error = compare(t, [t["taken_n"]])
+        each, error = compare(t, [t["taken_n"]])
         return {"happened": per_ten(t, "taken")[0], "said": per_ten(t, "taken", y="said")[0],
-                "each_champion": _row(lane[0] * 100, error[0] * 100, len(t["off"])), "levels": levels(t), "drained": drained(t)}
+                "each_champion": _row(each[0] * 100, error[0] * 100, len(t["off"])), "levels": levels(t), "drained": drained(t)}
     picks, bans = per_ten(after, "taken", "bans")
     sim_picks, sim_bans = per_ten(sim_after, "taken", "bans")
-    lane, error = compare(after, [after["lane_his"], after["lane_other"]])
+    (theirs, not_theirs), (sim_theirs, sim_not_theirs) = placebo_role(after), placebo_role(sim_after)
     seasons = {str(y): both(where(after, after["season"] == y)) for y in np.unique(after["season"])}
     return {
         "series": len(np.unique(after["series"])), "players": len(np.unique(after["player"])), "player_games": len(after["off"]),
-        "taken": both(after), "seasons": seasons,
+        "pool": round(float(after["pool"].mean()), 1), "taken": both(after), "counted": counted(after), "seasons": seasons,
         "bans": {"picks": picks, "bans": bans, "picks_simulated": sim_picks["points"], "bans_simulated": sim_bans["points"]},
         "placebo": {
-            "lane_champion_of_theirs": _row(lane[0] * 100, error[0] * 100, len(after["off"])),
-            "lane_champion_not_theirs": _row(lane[1] * 100, error[1] * 100, len(after["off"])),
+            "theirs_or_not": theirs, "theirs_or_not_simulated": sim_theirs["points"],
+            "not_theirs": not_theirs, "not_theirs_simulated": sim_not_theirs["points"],
             "taken_in_another_series": per_ten(after, "elsewhere", "taken")[0],
+            "taken_in_another_series_simulated": per_ten(sim_after, "elsewhere", "taken")[0]["points"],
             "later": placebo_later(real), "later_simulated": {k: v["points"] for k, v in placebo_later(sim).items()}},
-        "focus": focus(rows), "pool_left_and_winning": pool_left_and_winning(get_store(), after),
+        "focus": focus(rows), "regions": by_region(after),
+        "off_comfort_and_winning": off_comfort_and_winning(get_store(), real), "pool_left_and_winning": pool_left_and_winning(get_store(), after),
     }
 
 
@@ -305,6 +386,33 @@ def pool_left_and_winning(store: Store, t: Table) -> dict:
         y.append(g.winner == g.blue)
     w, e = _fit(np.array(X, float), np.array(y, float), 1e-6)
     return {"log_odds_per_ten": round(float(w[4]), 3), "z": round(float(w[4] / e[4]), 1), "games": len(y)}
+
+
+def off_comfort_and_winning(store: Store, t: Table) -> dict:
+    """Does a team win less in the games in which more of its players are off comfort? Points of winning for each player.
+
+    Between teams it looks that way, but weaker teams have smaller pools to begin with, and a rating only corrects for part
+    of that. So a game is only compared with the others of its series: the same teams and players on the same day.
+    """
+    off, X, y = defaultdict(list), [], []
+    for game, team, was_off in zip(t["game_id"], t["team"], t["off"]):
+        off[game, team].append(was_off)
+    for gid in dict.fromkeys(t["game_id"].tolist()):
+        g = store.games[gid]
+        one = played(store.series[g.series_id])[0].blue
+        ours, theirs = off[gid, one], off[gid, g.opponent(one)]
+        if len(ours) >= 4 and len(theirs) >= 4:
+            X.append([g.series_id, 5 * (np.mean(ours) - np.mean(theirs)), g.blue == one, g.first_side == g.side_of(one)])
+            y.append(g.winner == one)
+    _, series = np.unique([row[0] for row in X], return_inverse=True)
+    x, size = np.array([row[1:] for row in X], float), np.bincount(series)
+    x -= np.column_stack([np.bincount(series, c) / size for c in x.T])[series]
+    won = np.array(y, float) - (np.bincount(series, np.array(y, float)) / size)[series]
+    inverse = np.linalg.pinv(x.T @ x)
+    w = inverse @ (x.T @ won)
+    by_series = np.column_stack([np.bincount(series, c) for c in (x * (won - x @ w)[:, None]).T])
+    error = np.sqrt((inverse @ (by_series.T @ by_series) @ inverse)[0, 0])
+    return _row(w[0] * 100, error * 100, int(size[series][size[series] > 1].size))
 
 
 LAST_SECOND = 1080  # enough to know the gold at 15 minutes
@@ -443,36 +551,60 @@ def map_habits(store: Store, early: dict[tuple[str, str], tuple]) -> dict:
 
 
 # ---- run ----------------------------------------------------------------------------------------------
+def measure(store: Store, rows: list[dict], looks: list[dict]) -> dict:
+    """Everything that comes from the index alone."""
+    counted = [r for r in rows if r["region"] not in ("shared", "aside")]
+    out = {"start": SINCE.date().isoformat(), "end": store.latest_date.date().isoformat(), **taken(counted), "calls": calls(looks)}
+    out["calls"]["seasons"] = {y: calls([m for m in looks if m["date"].startswith(y)]) for y in out["seasons"]}
+    if SOURCE == "public":
+        def again(*regions: str) -> dict:
+            t = table([r for r in rows if r["game"] > 1 and r["region"] in regions])
+            return {"series": len(np.unique(t["series"])), "happened": per_ten(t, "taken")[0]}
+        out["worlds"] = calls([m for m in looks if at_worlds(store.series[m["series_id"]])])
+        # The first should repeat what the licensed data said. The second is what we decided not to count, next to the rest.
+        out["shared"], out["with_aside"] = again("shared"), again(*out["regions"], "aside")
+    return out
+
+
 def main() -> None:
     t0, store = time.time(), get_store()
     days = map_days(one_day, SINCE, workers=WORKERS)
     rows, looks = ([x for part in days for x in part[i]] for i in (0, 1))
-    measured, called = taken(rows), calls(looks)
-    called["seasons"] = {y: calls([m for m in looks if m["date"].startswith(y)]) for y in measured["seasons"]}
-    out = {"start": SINCE.date().isoformat(), "end": store.latest_date.date().isoformat(), **measured, "calls": called}
-    main_, bans, placebo = measured["taken"], measured["bans"], measured["placebo"]
-    print(f"{out['series']} series, {out['players']} players, {out['player_games']} player-games ({time.time() - t0:.0f}s)")
+    out = measure(store, rows, looks)
+    main_, bans = out["taken"], out["bans"]
+    print(f"{SOURCE}: {out['series']} series, {out['players']} players, {out['player_games']} player-games ({time.time() - t0:.0f}s)")
+    places = {store.series[r["series"]].event: r["region"] for r in rows}
+    for place in dict.fromkeys(places.values()):
+        print(f"  {place}:", ", ".join(sorted(event for event, p in places.items() if p == place)))
     print("ten points of a pool taken by the opponent: off comfort", main_["happened"], "| we said", main_["said"])
-    for season, s in out["seasons"].items():
-        print(f"  {season}:", s["happened"], "| we said", s["said"]["points"])
+    for kind in ("seasons", "regions"):
+        for name, s in out[kind].items():
+            here = s.get("taken", s)
+            print(f"  {name}:", here["happened"], [(b["taken"], b["happened"], b["n"]) for b in here["levels"]])
     print("  by champions taken (real, said):", [(b["taken"], b["happened"], b["said"], b["n"]) for b in main_["levels"]])
+    print("  counted, by how many champions they know:", [(p["from"], [f"{x['off'] / max(x['n'], 1):.0%} of {x['n']}" for x in p["levels"]]) for p in out["counted"]])
     print("  by share taken (real, said):", [(f"{b['from']:.0%}+", b["happened"], b["said"], b["n"]) for b in main_["drained"]])
     for kind in ("bans", "picks"):
         print(f"{kind}, with the other kind held constant:", bans[kind], "| simulated", bans[f"{kind}_simulated"])
-    print("placebos:", placebo)
+    print("placebos:", out["placebo"])
     print("champions the most-hit player loses:", out["focus"])
     print("the player the plan names:", out["calls"])
+    print("points of winning for each player off comfort, within a series:", out["off_comfort_and_winning"])
     print("fuller pools and winning:", out["pool_left_and_winning"])
+    for name in ("worlds", "shared", "with_aside"):
+        if name in out:
+            print(f"{name}:", out[name])
     if DEMO:
         print("These matches are made up, so the published evidence stays as it is.")
         return
-    early = read_feeds()
-    out |= {"gold_in_lane": gold_in_lane(store, early), "map_habits": map_habits(store, early),
-            "generated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    print("gold in lane when off comfort:", out["gold_in_lane"])
-    print("early map habits:", out["map_habits"])
-    EVIDENCE_PATH.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
-    print(f"Wrote {EVIDENCE_PATH} in {time.time() - t0:.0f}s")
+    if SOURCE == "grid":
+        early = read_feeds()
+        out |= {"gold_in_lane": gold_in_lane(store, early), "map_habits": map_habits(store, early)}
+        print("gold in lane when off comfort:", out["gold_in_lane"])
+        print("early map habits:", out["map_habits"])
+    path = shipped("evidence")
+    path.write_text(json.dumps(out | {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds")}, indent=1) + "\n", encoding="utf-8")
+    print(f"Wrote {path} in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import follow, league, meetings, planner, practice, rosters, scouting
-from .config import DEMO, PROJECT_ROOT, RESULTS_PATH, ROLES, SOURCE
+from .config import DEMO, PROJECT_ROOT, ROLES, SOURCE, shipped
 from .data import DRAFT_ORDER, Game, Series, Store, get_store
 from .draft import (COMFORT_GAMES, DraftModel, DraftState, ban_memory, bans_before, fearless_locks_before, get_model,
                     state_from_game)
@@ -276,7 +276,7 @@ def series_list(team: str | None = None, limit: int = 60):
         if not games or (team and team not in (games[0].blue, games[0].red)):
             continue
         a, b = sorted((games[0].blue, games[0].red), key=lambda t: t != team)
-        rows.append({"series_id": sr.series_id, "date": sr.scheduled.date().isoformat(), "event": sr.event, "stage": sr.stage,
+        rows.append({"series_id": sr.series_id, "date": meetings.morning(sr).date().isoformat(), "event": sr.event, "stage": sr.stage,
                      "games": len(games), "teams": [s.team_name(a), s.team_name(b)], "score": [sr.wins(a), sr.wins(b)]})
         if len(rows) >= limit:
             break
@@ -314,26 +314,31 @@ def replay(series_id: str):
                                "said": round(float(said[t][g.number - 1][r]), 3) if t in said and m.view(t).known[r] else None})
         out.append({"number": g.number, "patch": g.patch, "blue": s.team_name(g.blue), "red": s.team_name(g.red),
                     "first_side": g.first_side, "winner": g.side_of(g.winner), "minutes": round((g.duration_s or 0) / 60),
-                    "locked": sorted(locks), "steps": steps, "played": played,
-                    "gold": [{"minute": x, "blue_lead": round(v)} for x in range(0, 61, 2)
-                             if (v := g.gold_diff_at(g.blue, x * 60)) is not None]})
+                    "locked": sorted(locks), "steps": steps, "played": played})
     ranks = [st["rank"] or 999 for g in out for st in g["steps"]]
-    return {"series_id": series_id, "event": sr.event, "stage": sr.stage, "date": sr.scheduled.date().isoformat(),
+    return {"series_id": series_id, "event": sr.event, "stage": sr.stage, "date": meetings.morning(sr).date().isoformat(),
             "teams": [s.team_name(t) for t in teams], "score": [sr.wins(t) for t in teams], "games": out,
             "actions": len(ranks), "top1": sum(r <= 1 for r in ranks), "top5": sum(r <= 5 for r in ranks)}
 
 
+def measured(name: str) -> dict:
+    """What came out on the licensed matches, and under "public" on the public record. Both files ship with the app, so the
+    answer is the same whichever matches it runs on."""
+    first, again = (json.loads(shipped(name, source).read_text(encoding="utf-8")) for source in ("grid", "public"))
+    return first | {"public": again}
+
+
 @app.get("/api/proof")
 def proof():
-    """Results on real matches, also when the app runs on made-up data."""
-    return json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+    """How often the app was right on real matches."""
+    return measured("results")
 
 
 # ---- evidence from real series, and past meetings of two teams ----------------------------------------
 @app.get("/api/evidence")
 def evidence():
-    """What the other team's picks do to a player, measured on real series. Also shown when the app runs on made-up data."""
-    return json.loads(RESULTS_PATH.with_name("evidence.json").read_text(encoding="utf-8"))
+    """What the other team's picks do to a player, measured on real series."""
+    return measured("evidence")
 
 
 @app.get("/api/meetings")

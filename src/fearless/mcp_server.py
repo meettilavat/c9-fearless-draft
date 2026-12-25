@@ -574,22 +574,23 @@ def how_accurate() -> str:
     """How well the model did on real matches it had not seen, and what it can't do. Always from real matches, also in
     the demo. Use it when somebody asks whether to believe a number."""
     p, e = api.proof(), api.evidence()
-    pick, ban, s, bins, win = p["actions"]["pick"], p["actions"]["ban"], p["series"], p["drain"]["bins"], p["winners"]
-    none, _, two, _ = e["taken"]["levels"]
+    pick, ban, s, win = p["actions"]["pick"], p["actions"]["ban"], p["series"], p["winners"]
+
+    def taken(record: dict) -> str:  # plain counts, for players who know about equally many champions
+        none, _, two, _ = next(c["levels"] for c in record["counted"] if c["from"] == 9)
+        return f"{pct(none['off'] / none['n'])} of the time with none of those taken and {pct(two['off'] / two['n'])} with two taken"
     return "\n".join([
         f"Tested on {p['games']} real LCS and LEC games from {p['start']} to {p['end']}, "
         "each predicted from earlier days only.",
         f"- The real pick was among its top five {pct(pick['model']['top5'])} of the time, "
         f"the real ban {pct(ban['model']['top5'])}. "
-        f"A list of popular champions manages {pct(pick['popular']['top5'])} and {pct(ban['popular']['top5'])}.",
+        "Naming the most popular champions for the roles that are still open manages "
+        f"{pct(pick['popular_open']['top5'])} and {pct(ban['popular_open']['top5'])}.",
         f"- Over {s['series']} whole series, the players it thought safest were off comfort {pct(s['low_third'])} "
         f"of the time, the ones it thought most at risk {pct(s['high_third'])}.",
-        "- The more of a player's usual champions were gone, the more often they were off comfort: "
-        f"{pct(bins[0]['adjusted'])} with under {pct(bins[0]['to'])} gone, "
-        f"{pct(bins[-1]['adjusted'])} with {pct(bins[-1]['from'])} or more gone.",
-        f"- Over {e['series']} series since {e['start']}, players were off comfort {pct(none['happened'])} of the time "
-        f"when the other team had taken none of their champions, and {pct(two['happened'])} after it had taken two. "
-        f"The app said {pct(none['said'])} and {pct(two['said'])}.",
+        "- The more of a player's champions the other team has taken, the more often they are off comfort. Counted over "
+        f"{e['series']} series since {e['start']}, players who knew nine or ten champions were off comfort {taken(e)}.",
+        f"- It held a second time, in {e['public']['series']} other series from Leaguepedia's public record: {taken(e['public'])}.",
         f"- It can't tell who wins: team strength alone calls {pct(win['strength']['accuracy'])} of games right, "
         f"with the draft added {pct(win['strength_and_draft']['accuracy'])}."])
 

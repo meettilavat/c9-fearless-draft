@@ -104,12 +104,12 @@ function Table({ d, onSeason }: { d: PastMeetings; onSeason: (season: number) =>
   )
 }
 
-function Result({ m: { series_id, date, stage, score: [us, them] } }: { m: Meeting }) {
+function Result({ m: { series_id, date, event, stage, score: [us, them] } }: { m: Meeting }) {
   return (
     <a href={`#/proof/${series_id}`}>
       <b>{us === them ? 'Drew' : us > them ? 'Won' : 'Lost'} {us}–{them}</b>
       <small>{day(date)}</small>
-      <small>{stage}</small>
+      <small>{event}, {stage}</small>
     </a>
   )
 }

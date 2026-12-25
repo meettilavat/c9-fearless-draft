@@ -26,6 +26,7 @@ from . import planner
 from .config import DATA_DIR, ROLES, SOURCE
 from .data import DRAFT_ORDER, DraftAction, Store, draft_order, other, parse_time
 from .draft import COMFORT_GAMES, DraftModel, DraftState, ban_memory, get_model
+from .meetings import morning
 
 # Nearly all of a feed is fights, items and positions. Only these lines can change a draft, a line-up or the score.
 MARKS = ('ed-character"', 'ed-game"', 'won-game"', 'ed-series"', 'ed-feed"')
@@ -242,9 +243,7 @@ class Watch:
         # Our own team is "us". When we watch the next opponent play someone else, that someone gets our seat.
         self.us = us if us in teams else next(t for t in teams if t != them)
         self.them = next(t for t in teams if t != self.us)
-        # A series can start before it was scheduled, and then the day before counts.
-        began = min([series.scheduled, *(g.started_at for g in series.games)]) if series else opening.opened
-        day = began.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        day = morning(series) if series else opening.opened.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         games = [g for g in series.games if g.valid and g.complete_draft] if series else []
         base = get_model(store, day)
         lineups = {t: {p.role: p.player_id for p in games[0].picks if p.team_id == t and p.role} if games

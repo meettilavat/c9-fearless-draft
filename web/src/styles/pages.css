@@ -192,24 +192,14 @@ figcaption, .numbers caption { margin-bottom: 14px; text-align: left; font-weigh
 .bars.wide > div { grid-template-columns: 136px 1fr; }
 .numbers { width: 100%; border-collapse: collapse; margin-top: 8px; }
 .numbers th, .numbers td { padding: 8px 10px; text-align: left; font-weight: 400; font-variant-numeric: tabular-nums; }
-.numbers th[scope='row'] { padding-left: 0; }
+.numbers tr > :first-child { padding-left: 0; }
 .numbers thead th { padding-top: 0; font-size: 15px; font-weight: 700; }
 .numbers tbody { border-top: 4px solid var(--ink); }
 .numbers tbody tr { border-bottom: 1px solid var(--rule); }
 .numbers caption { margin-bottom: 8px; }
-.reliability svg { display: block; width: 100%; max-width: 500px; height: auto; overflow: visible; font-size: 13px; }
-.reliability text { fill: var(--ink-2); }
-.reliability .grid { stroke: var(--rule); }
-.reliability .reference { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
-.reliability .hit { fill: transparent; }
-.reliability .point { fill: var(--ramp-3); stroke: var(--board); stroke-width: 2; }
-.reliability g:hover .point, .reliability g:focus .point { fill: var(--mark); stroke: var(--ink); }
-.reliability g:focus { outline: none; }
 .measure { max-width: 72ch; font-size: 18px; }
 .keys { display: flex; gap: 22px; margin: 16px 0 6px; font-size: 14px; color: var(--ink-2); }
-.guesses { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 24px clamp(32px, 6vw, 96px); }
 .hit-row { display: grid; grid-template-columns: 112px 1fr; align-items: center; border-top: 1px solid var(--rule); }
-.guesses h3 { padding-bottom: 6px; }
 .limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px 56px; }
 .limits b { display: block; font-size: 18px; }
 .real { margin-top: 60px; }

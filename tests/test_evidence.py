@@ -1,6 +1,6 @@
 """Evidence from real series and past meetings, on the made-up league and small invented tables."""
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import numpy as np
 import pytest
@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from fearless import evidence, meetings
 from fearless.api import app
 from fearless.config import ROLES
-from fearless.data import Store, get_store
+from fearless.data import Series, Store, get_store
 from fearless.draft import COMFORT_GAMES
 from fearless.walk import match_days
 
@@ -42,6 +42,19 @@ def test_a_real_effect_comes_back():
     assert slope[0] > 4 * error[0] and abs(slope[0] - .5) < 3 * error[0]
 
 
+def test_a_team_that_always_loses_doesnt_pass_for_an_effect():
+    """Weaker teams are off comfort more often, whatever that does to them. So only a change within a series counts."""
+    store, rng = get_store(), np.random.default_rng(5)
+    games = [g for s in store.series.values() if len(meetings.played(s)) > 1 for g in meetings.played(s)]
+
+    def effect(chance):
+        rows = [(g.game_id, p.team_id, rng.random() < chance(g, p.team_id)) for g in games for p in g.picks]
+        return evidence.off_comfort_and_winning(store, dict(zip(("game_id", "team", "off"), map(np.array, zip(*rows)))))
+    lost = {s.series_id: min((s.wins(t), t) for t in (s.games[0].blue, s.games[0].red))[1] for s in store.series.values()}
+    assert abs(effect(lambda g, team: .7 if team == lost[g.series_id] else .3)["z"]) < 3
+    assert effect(lambda g, team: .3 if team == g.winner else .7)["z"] < -5
+
+
 def last_days(store, n):
     days = [(day, games) for day, games in match_days(store, evidence.SINCE) if any(g.number > 1 for g in games)]
     return [part for day, games in days[-n:] for part in evidence.one_day(store, day, games)]
@@ -63,6 +76,13 @@ def test_rows_only_count_what_was_gone_by_then(monkeypatch):
         assert r["game"] > 1 or r["own"] == r["taken"] == r["taken_n"] == 0
     out = evidence.taken(rows)
     assert out["player_games"] == sum(b["n"] for b in out["taken"]["levels"]) == sum(r["game"] > 1 for r in rows)
+    assert out["series"] == sum(r["series"] for r in out["regions"].values())
+    late = [r for r in rows if r["game"] > 1]
+    for know in out["counted"]:
+        same = [r for r in late if know["from"] <= r["pool"] <= (know["to"] or 999)]
+        assert [(x["n"], x["off"]) for x in know["levels"]] == [
+            (len(at), sum(r["off"] for r in at)) for k in range(4) for at in [[r for r in same if min(r["taken_n"], 3) == k]]]
+    assert sum(x["n"] for know in out["counted"] for x in know["levels"]) == len(late)
 
 
 def test_a_gap_in_the_bans_doesnt_bring_champions_back(monkeypatch):
@@ -84,7 +104,23 @@ def test_calls_compare_game_by_game():
         return {"series_id": series, "late": [3, 4, 5], "call": "mid", "players": players}
     c = evidence.calls([look("a", [True] * 3, [.2, .3, .4]), look("b", [False, False, True, None], [.1, .2, .5, .6])])
     assert c["plans"] == 2 and c["named"] == {"off": 2, "of": 2, "said": .45} and c["others"] == {"off": 8, "of": 8, "said": .45}
-    assert c["gap"] == .55 and c["took"] == 3.5 and (c["took_normal"], c["took_lean"]) == (2, 3)
+    assert c["gap"] == c["gap_all"] == .55 and c["took"] == 3.5 and (c["took_normal"], c["took_lean"]) == (2, 3)
+
+
+# ---- which matches of the public record count ---------------------------------------------------------
+def test_only_new_matches_of_club_teams_on_a_stage_count(monkeypatch):
+    monkeypatch.setattr(evidence, "SOURCE", "public")
+
+    def place(event, day):
+        return evidence.region(Series("1", event, "", datetime.fromisoformat(f"{day}T12:00:00+00:00"), None, None, None))
+    for event, day in (("LCK - 2025 Rounds 1-2", "2025-04-02"), ("LTA South - 2025 Split 2", "2025-04-05"), ("LCS - 2026 Summer", "2026-08-20")):
+        assert place(event, day) == "shared", "the licensed data has these"
+    assert [place("LCK - 2026 Rounds 1-2", "2026-04-01"), place("LEC - 2026 Summer", "2026-07-24"), place("LPL - 2026 Regional Finals", "2026-09-24"),
+            place("LCP - 2025 Mid Season Qualifying Series", "2025-05-30"), place("CBLOL - Cup 2026", "2026-01-17")] == [
+        "Korea", "Europe", "China", "Pacific", "Americas"], "these are new"
+    assert place("EWC - 2026", "2026-07-15") == place("Worlds - 2026 Main Event", "2026-10-20") == "International"
+    for event, day in (("EWC - 2026 Online Qualifier: Korea", "2026-05-04"), ("Demacia Cup - 2025", "2025-12-16"), ("Nations Cup - 2026", "2026-06-20")):
+        assert place(event, day) == "aside"
 
 
 # ---- the first minutes of a feed -------------------------------------------------------------------
@@ -137,6 +173,18 @@ def test_a_look_back_only_knows_earlier_days(pair, past, monkeypatch):
         assert first - timedelta(days=1) < day <= first and day.hour == day.minute == 0
 
 
+def test_a_series_that_begins_before_its_time_doesnt_know_its_own_games(past, monkeypatch):
+    """A few were scheduled for midnight UTC and began an hour before it. Going by the schedule, the model knew their first games."""
+    sid = past["meetings"][0]["series_id"]
+    series = get_store().series[sid]
+    first = min(g.started_at for g in series.games)
+    before = client.get(f"/api/series/{sid}").json()
+    monkeypatch.setattr(series, "scheduled", first.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1))
+    assert meetings.morning(series) <= first
+    assert client.get(f"/api/series/{sid}").json() == before
+    assert next(r["date"] for r in client.get("/api/series?limit=1000").json() if r["series_id"] == sid) == before["date"]
+
+
 def test_meetings_match_what_was_played(pair, past):
     us, them = pair
     store = get_store()
@@ -172,20 +220,41 @@ def test_meetings_say_when_there_is_nothing_to_show(pair, monkeypatch):
 # ---- what the Proof page says ------------------------------------------------------------------------
 def test_published_evidence_backs_up_what_the_proof_page_says():
     """The sentences on that page are written by hand. If new evidence no longer supports them, this fails."""
-    e = client.get("/api/evidence").json()
-    none, _, two, _ = e["taken"]["levels"]
-    assert two["happened"] > 1.3 * none["happened"], "it's the other team's picks that do it"
-    assert all(s["happened"]["z"] > 3 for s in (e["taken"], *e["seasons"].values())), "in both seasons"
-    assert all(abs(b["said"] - b["happened"]) < 0.06 for b in e["taken"]["levels"]), "the app has the size right"
-    other, theirs = e["placebo"]["lane_champion_not_theirs"], e["placebo"]["lane_champion_of_theirs"]
-    assert other["points"] < min(2 * other["error"], theirs["points"] / 3), "champions they don't play didn't push them off comfort"
-    c = e["calls"]
-    assert c["plans"] > 500 and abs(c["gap"]) < max(3 * c["error"], .03), "the forecasts hold for the player it tells you to go after"
-    assert abs(e["pool_left_and_winning"]["z"]) < 2, "teams with more champions left didn't clearly win more"
-    lane = e["gold_in_lane"]["minute_15"]
+    first = client.get("/api/evidence").json()
+    again = first["public"]
+    for e in (first, again):
+        levels, effect = e["taken"]["levels"], e["taken"]["happened"]
+        assert [b["happened"] for b in levels] == sorted(b["happened"] for b in levels) and effect["z"] > 5, "it held both times"
+        assert all(abs(b["said"] - b["happened"]) < .06 for b in levels), "the app has the size right"
+        assert all(r["happened"]["points"] > 0 and r["levels"][2]["happened"] > r["levels"][0]["happened"] for r in e["regions"].values()), "in every region"
+        assert set(e["regions"]) <= {*evidence.REGIONS.values()}, "each has a name a reader knows"
+        for know in e["counted"]:
+            rates = [x["off"] / x["n"] for x in know["levels"] if x["n"] >= 20]
+            assert len(rates) >= 3 and rates == sorted(rates), "plain counts say the same, for players who know about equally many"
+        theirs, other, elsewhere = (e["placebo"][k] for k in ("theirs_or_not", "not_theirs", "taken_in_another_series"))
+        assert theirs["z"] > 5 and other["points"] < 2 * other["error"], "of the champions of their role, only the ones they know pushed them off comfort"
+        assert elsewhere["points"] < 2 * elsewhere["error"], "nor did what the other team took from them in its last series"
+        c = e["calls"]
+        assert c["plans"] > 500 and abs(c["gap"]) < .03, "off comfort about as often as it says, also for the player it names"
+        assert abs(e["pool_left_and_winning"]["z"]) < 2, "teams with more champions left didn't clearly win more"
+        assert abs(e["off_comfort_and_winning"]["z"]) < 2, "from one game to the next, it made no clear difference to who won"
+        assert abs(e["focus"]["happened"] - e["focus"]["normal"]) < .1, "nobody goes after one player on purpose yet"
+    effect, new = first["taken"], again["taken"]
+    assert effect["happened"]["points"] / 2 < new["happened"]["points"] < effect["happened"]["points"], "there too, though weaker"
+    assert new["said"]["points"] < effect["said"]["points"] and again["pool"] > first["pool"] + 2, "as expected, because they have more champions"
+    assert abs(again["with_aside"]["happened"]["points"] - new["happened"]["points"]) < new["happened"]["error"], "what we left out would change nothing"
+    everybody = [sum(k["levels"][n]["off"] for k in first["counted"]) / sum(k["levels"][n]["n"] for k in first["counted"]) for n in (0, 2)]
+    assert abs(everybody[1] - everybody[0]) < .03, "a count over everybody shows nothing"
+    lane = first["gold_in_lane"]["minute_15"]
     assert abs(lane["gold"]) < 2 * lane["error"] < 0.1 * lane["typical_gap"], "off comfort cost nothing in lane"
-    assert abs(e["focus"]["happened"] - e["focus"]["normal"]) < 3 * e["focus"]["error"], "nobody goes after one player yet"
-    jungle = e["map_habits"]["jungle_2026"]
+    jungle = first["map_habits"]["jungle_2026"]
     assert jungle["spread_players"] < jungle["spread_games"] / 3, "a jungler's habit is hard to see"
-    won = client.get("/api/proof").json()["winners"]["effects"]
-    assert won["season"]["comfort"]["z"] > 2 > won["all_games"]["comfort"]["z"], "they won less this season, over both it could be luck"
+    weaker = client.get("/api/proof").json()["public"]["winners"]["effects"]
+    assert weaker["season"]["comfort"]["z"] > 2 and weaker["all_games"]["comfort"]["z"] > 2, "teams with more players off comfort lose more"
+
+
+def test_the_app_expected_too_much_at_worlds():
+    """These matches were played after the ones the app was made from. The page says what it expected and what came."""
+    worlds = client.get("/api/evidence").json()["public"]["worlds"]
+    assert worlds["series"] == 26 and worlds["gap"] < 0, "too much for the players it named"
+    assert worlds["gap_all"] < -2 * worlds["error_all"], "they stuck to what they knew more than it thought"

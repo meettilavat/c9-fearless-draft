@@ -123,17 +123,18 @@ def test_backtest_on_made_up_data_leaves_the_published_results_alone(monkeypatch
 
 def test_published_results_back_up_what_the_proof_page_says():
     """The headings on that page are written by hand. If a new backtest no longer supports them, this fails."""
-    p = client.get("/api/proof").json()
-    off = [b["adjusted"] for b in p["drain"]["bins"]]
-    assert off == sorted(off) and off[-1] > 1.5 * off[0] and p["drain"]["z"] > 3, "draining a pool pushes players off comfort"
-    assert all(abs(b["said"] - b["happened"]) < 0.1 for b in p["series"]["reliability"]), "the forecasts hold up"
-    assert p["series"]["high_third"] > 3 * p["series"]["low_third"]
-    for kind in ("pick", "ban"):
-        model, popular = p["actions"][kind]["model"], p["actions"][kind]["popular"]
-        assert 0.45 < model["top5"] < 0.6, "it sees half of all picks and bans coming"
-        assert model["top5"] > popular["top5"] + 0.05
-    strength, with_draft = p["winners"]["strength"], p["winners"]["strength_and_draft"]
-    assert abs(with_draft["accuracy"] - strength["accuracy"]) < 0.02, "it can't tell you who wins"
+    licensed = client.get("/api/proof").json()
+    for p in (licensed, licensed["public"]):
+        off = [b["adjusted"] for b in p["drain"]["bins"]]
+        assert off == sorted(off) and off[-1] > 1.5 * off[0] and p["drain"]["z"] > 3, "draining a pool pushes players off comfort"
+        assert all(abs(b["said"] - b["happened"]) < 0.1 for b in p["series"]["reliability"]), "the forecasts hold up"
+        assert p["series"]["high_third"] > 3 * p["series"]["low_third"], "it knows who is safe"
+        for kind in ("pick", "ban"):
+            model, popular = p["actions"][kind]["model"], p["actions"][kind]["popular_open"]
+            assert model["top5"] > 0.5, "it sees more than half of all picks and bans coming"
+            assert model["top5"] > popular["top5"] + 0.03, "the most popular champions for the open roles do worse"
+        strength, with_draft = p["winners"]["strength"], p["winners"]["strength_and_draft"]
+        assert abs(with_draft["accuracy"] - strength["accuracy"]) < 0.02, "it can't tell you who wins"
 
 
 def test_the_web_app_never_serves_files_outside_its_folder():

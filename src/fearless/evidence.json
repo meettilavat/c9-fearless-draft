@@ -4,6 +4,7 @@
  "series": 475,
  "players": 209,
  "player_games": 7141,
+ "pool": 8.1,
  "taken": {
   "happened": {
    "points": 4.7,
@@ -87,6 +88,138 @@
    }
   ]
  },
+ "counted": [
+  {
+   "from": 3,
+   "to": 5,
+   "levels": [
+    {
+     "taken": 0,
+     "n": 857,
+     "off": 504
+    },
+    {
+     "taken": 1,
+     "n": 847,
+     "off": 543
+    },
+    {
+     "taken": 2,
+     "n": 148,
+     "off": 121
+    },
+    {
+     "taken": 3,
+     "n": 13,
+     "off": 11
+    }
+   ]
+  },
+  {
+   "from": 6,
+   "to": 8,
+   "levels": [
+    {
+     "taken": 0,
+     "n": 600,
+     "off": 228
+    },
+    {
+     "taken": 1,
+     "n": 1077,
+     "off": 413
+    },
+    {
+     "taken": 2,
+     "n": 341,
+     "off": 181
+    },
+    {
+     "taken": 3,
+     "n": 64,
+     "off": 37
+    }
+   ]
+  },
+  {
+   "from": 9,
+   "to": 10,
+   "levels": [
+    {
+     "taken": 0,
+     "n": 268,
+     "off": 57
+    },
+    {
+     "taken": 1,
+     "n": 798,
+     "off": 211
+    },
+    {
+     "taken": 2,
+     "n": 316,
+     "off": 130
+    },
+    {
+     "taken": 3,
+     "n": 78,
+     "off": 35
+    }
+   ]
+  },
+  {
+   "from": 11,
+   "to": 13,
+   "levels": [
+    {
+     "taken": 0,
+     "n": 165,
+     "off": 24
+    },
+    {
+     "taken": 1,
+     "n": 686,
+     "off": 151
+    },
+    {
+     "taken": 2,
+     "n": 303,
+     "off": 87
+    },
+    {
+     "taken": 3,
+     "n": 117,
+     "off": 46
+    }
+   ]
+  },
+  {
+   "from": 14,
+   "to": null,
+   "levels": [
+    {
+     "taken": 0,
+     "n": 26,
+     "off": 1
+    },
+    {
+     "taken": 1,
+     "n": 211,
+     "off": 25
+    },
+    {
+     "taken": 2,
+     "n": 143,
+     "off": 24
+    },
+    {
+     "taken": 3,
+     "n": 83,
+     "off": 24
+    }
+   ]
+  }
+ ],
  "seasons": {
   "2025": {
    "happened": {
@@ -272,24 +405,27 @@
   "bans_simulated": 6.2
  },
  "placebo": {
-  "lane_champion_of_theirs": {
-   "points": 7.0,
+  "theirs_or_not": {
+   "points": 8.6,
    "error": 0.9,
-   "z": 8.2,
+   "z": 9.7,
    "n": 7141
   },
-  "lane_champion_not_theirs": {
-   "points": -1.7,
-   "error": 1.0,
-   "z": -1.7,
+  "theirs_or_not_simulated": 7.7,
+  "not_theirs": {
+   "points": -1.2,
+   "error": 1.3,
+   "z": -1.0,
    "n": 7141
   },
+  "not_theirs_simulated": -1.4,
   "taken_in_another_series": {
    "points": -0.9,
    "error": 0.6,
    "z": -1.6,
    "n": 7141
   },
+  "taken_in_another_series_simulated": -0.6,
   "later": {
    "as_counted": {
     "points": 5.3,
@@ -315,6 +451,104 @@
   "normal": 2.64,
   "error": 0.02
  },
+ "regions": {
+  "Americas": {
+   "series": 168,
+   "players": 94,
+   "happened": {
+    "points": 5.5,
+    "error": 0.8,
+    "z": 7.4,
+    "n": 2611
+   },
+   "levels": [
+    {
+     "taken": 0,
+     "n": 758,
+     "happened": 0.332,
+     "said": 0.375
+    },
+    {
+     "taken": 1,
+     "n": 1274,
+     "happened": 0.447,
+     "said": 0.478
+    },
+    {
+     "taken": 2,
+     "n": 579,
+     "happened": 0.595,
+     "said": 0.568
+    }
+   ]
+  },
+  "Korea": {
+   "series": 163,
+   "players": 55,
+   "happened": {
+    "points": 4.2,
+    "error": 0.8,
+    "z": 5.1,
+    "n": 2412
+   },
+   "levels": [
+    {
+     "taken": 0,
+     "n": 534,
+     "happened": 0.267,
+     "said": 0.282
+    },
+    {
+     "taken": 1,
+     "n": 1307,
+     "happened": 0.321,
+     "said": 0.375
+    },
+    {
+     "taken": 2,
+     "n": 571,
+     "happened": 0.442,
+     "said": 0.44
+    }
+   ]
+  },
+  "Europe": {
+   "series": 144,
+   "players": 67,
+   "happened": {
+    "points": 4.1,
+    "error": 0.8,
+    "z": 5.0,
+    "n": 2118
+   },
+   "levels": [
+    {
+     "taken": 0,
+     "n": 624,
+     "happened": 0.35,
+     "said": 0.367
+    },
+    {
+     "taken": 1,
+     "n": 1038,
+     "happened": 0.402,
+     "said": 0.448
+    },
+    {
+     "taken": 2,
+     "n": 456,
+     "happened": 0.52,
+     "said": 0.528
+    }
+   ]
+  }
+ },
+ "off_comfort_and_winning": {
+  "points": 0.4,
+  "error": 1.2,
+  "z": 0.3,
+  "n": 940
+ },
  "pool_left_and_winning": {
   "log_odds_per_ten": 0.086,
   "z": 0.8,
@@ -322,57 +556,69 @@
  },
  "calls": {
   "plans": 954,
-  "gap": -0.006,
+  "series": 479,
+  "gap": -0.021,
   "error": 0.012,
+  "series_all": 479,
+  "gap_all": -0.011,
+  "error_all": 0.005,
   "named": {
-   "off": 689,
+   "off": 650,
    "of": 1431,
-   "said": 0.488
+   "said": 0.475
   },
   "others": {
-   "off": 2381,
+   "off": 2420,
    "of": 5320,
-   "said": 0.46
+   "said": 0.463
   },
-  "took": 1.5,
+  "took": 1.4,
   "took_normal": 1.4,
-  "took_lean": 1.9,
+  "took_lean": 2.6,
   "seasons": {
    "2025": {
     "plans": 686,
-    "gap": -0.017,
-    "error": 0.015,
+    "series": 343,
+    "gap": -0.025,
+    "error": 0.014,
+    "series_all": 343,
+    "gap_all": -0.013,
+    "error_all": 0.006,
     "named": {
-     "off": 503,
+     "off": 480,
      "of": 1030,
-     "said": 0.505
+     "said": 0.491
     },
     "others": {
-     "off": 1850,
+     "off": 1873,
      "of": 3823,
-     "said": 0.495
+     "said": 0.499
     },
     "took": 1.4,
     "took_normal": 1.3,
-    "took_lean": 1.8
+    "took_lean": 2.6
    },
    "2026": {
     "plans": 268,
-    "gap": 0.02,
+    "series": 136,
+    "gap": -0.011,
     "error": 0.023,
+    "series_all": 136,
+    "gap_all": -0.007,
+    "error_all": 0.011,
     "named": {
-     "off": 186,
+     "off": 170,
      "of": 401,
-     "said": 0.443
+     "said": 0.435
     },
     "others": {
-     "off": 531,
+     "off": 547,
      "of": 1497,
-     "said": 0.37
+     "said": 0.372
     },
     "took": 1.6,
     "took_normal": 1.5,
-    "took_lean": 2.1
+    "took_lean": 2.8
    }
   }
  },
@@ -424,5 +670,5 @@
    "reliability": 0.0
   }
  },
- "generated": "2026-12-24T11:30:47+00:00"
+ "generated": "2026-12-25T04:09:15+00:00"
 }
