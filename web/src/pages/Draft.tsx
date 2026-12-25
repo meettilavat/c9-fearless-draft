@@ -265,7 +265,7 @@ function Goal({ aim, pools, waiting, left }: { aim: Aim | null; pools: PoolRow[]
     <p className="goal">
       {single ? 'Push' : 'Run'}{' '}
       <select aria-label="Whom we go after" value={aim?.role ?? ''} onChange={(e) => dispatch({ type: 'target', target: e.target.value ? { role: e.target.value as Role, strength: aim?.strength ?? 'lean' } : null })}>
-        <option value="">{waiting ? 'whoever it hurts most' : 'nobody'}</option>
+        <option value="">{waiting ? 'whoever is easiest' : 'nobody'}</option>
         {pools.map((r) => <option key={r.role} value={r.role} disabled={!r.champions.length}>{r.player}{r.champions.length ? '' : ', pool unknown'}</option>)}
       </select>{' '}
       {single ? 'off their champions' : 'out of champions'}
