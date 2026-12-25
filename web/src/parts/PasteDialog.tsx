@@ -86,7 +86,7 @@ export function PasteDialog({ from, onClose }: { from?: { team: string; role: Ro
                 <p><b>{groups.length ? `Read ${plural(groups.reduce((n, g) => n + g.champions.length, 0), 'champion')} for ${plural(groups.length, 'player')}.` : 'No champions found in this.'}</b></p>
                 {reading.guesses.length > 0 && <p>Read {some(reading.guesses.map(([typed, name]) => `“${typed}” as ${name}`))}.</p>}
                 {reading.lost.length > 0 && <p>Didn’t understand {some(reading.lost.map((t) => `“${t.length > 40 ? `${t.slice(0, 40)}…` : t}”`))}.</p>}
-                {reading.unseen.length > 0 && <p>Left out {some(reading.unseen)}: never played on stage in the data, so the plan can’t use {reading.unseen.length === 1 ? 'it' : 'them'}.</p>}
+                {reading.unseen.length > 0 && <p>Nobody has played {some(reading.unseen)} on stage in the data, so the plan takes your word for {reading.unseen.length === 1 ? 'it' : 'them'}.</p>}
                 {elsewhere.length > 0 && <p>Left out {some(elsewhere)}: not in either line-up.</p>}
               </>
             )}

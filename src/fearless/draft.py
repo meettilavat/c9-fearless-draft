@@ -151,6 +151,7 @@ class DraftModel:
         self.weights = weights or load_weights()
         self.names: dict[str, str] = {}  # display names of teams that are not in the data
         self.edited: set[str] = set()  # players whose champion pool was entered or changed by hand
+        self.disabled: frozenset[str] = frozenset()  # champions nobody can pick or ban at the moment
         self._views: dict[str, TeamView] = {}
         self._scores: dict[tuple[str, str, str], Scores] = {}
         self._build()
@@ -230,12 +231,7 @@ class DraftModel:
         self.role_dist: np.ndarray = np.full((5, n), 0.2)  # P(role | champion)
         for c, counts in role_counts.items():
             self.role_dist[:, self.cidx[c]] = [(counts[r] + 0.05) / (counts.total() + 0.25) for r in ROLES]
-        # For seat(): champions take a role in turn, the one with the clearest role first.
-        order = np.argsort(-self.role_dist.max(0), kind="stable")
-        self._turn: np.ndarray = np.argsort(order)
-        best = np.where(OPEN_ROLES > 0, self.role_dist.T[order][:, None], -1).argmax(-1)
-        # (n by turn, 32) what is open once the champion has taken its best open role
-        self._left: np.ndarray = np.arange(32) & ~(1 << best)
+        self._take_turns()
         short_total, long_total = short_total or 1.0, long_total or 1.0
         self.presence: np.ndarray = self._vec(meta_short) / short_total  # last few weeks
         self.presence_long: np.ndarray = self._vec(meta_long) / long_total
@@ -259,6 +255,14 @@ class DraftModel:
             "patch_presence": np.log(patch_rate + EPS),
         }
 
+    def _take_turns(self) -> None:
+        """For seat(): champions take a role in turn, the one with the clearest role first."""
+        order = np.argsort(-self.role_dist.max(0), kind="stable")
+        self._turn: np.ndarray = np.argsort(order)
+        best = np.where(OPEN_ROLES > 0, self.role_dist.T[order][:, None], -1).argmax(-1)
+        # (n by turn, 32) what is open once the champion has taken its best open role
+        self._left: np.ndarray = np.arange(32) & ~(1 << best)
+
     def _vec(self, counts: Mapping[str, float]) -> np.ndarray:
         return np.array([counts.get(c, 0.0) for c in self.champions], dtype=float)
 
@@ -272,6 +276,31 @@ class DraftModel:
         m.player_name = {**self.player_name, **(player_names or {})}
         m.names = {**self.names, **(team_names or {})}
         m.edited = self.edited | set(pools or {})
+        m._views, m._scores = {}, {}
+        return m
+
+    def with_champions(self, new: Mapping[str, Iterable[str]], disabled: Iterable[str] = ()) -> DraftModel:
+        """A light copy that also knows champions nobody has brought to stage, and never picks or bans the disabled ones.
+
+        `new` gives the roles of each new champion: those of the players who have it. Its other features say what we know,
+        which is that no team has used it. So teams rarely go for it by themselves, and a coach who wants it has to plan it.
+        """
+        roles = {c: set(r) for c, r in new.items() if c not in self.cidx}
+        disabled = self.disabled.union(disabled)
+        if not roles and disabled == self.disabled:
+            return self
+        m, k = copy.copy(self), len(roles)
+        m.champions = [*self.champions, *roles]
+        m.cidx = {c: i for i, c in enumerate(m.champions)}
+        plays = np.array([[role in r for r in roles.values()] for role in ROLES], dtype=float)
+        m.role_dist = np.hstack([self.role_dist, plays / plays.sum(0)])
+        m._take_turns()
+        m.presence = np.pad(self.presence, (0, k))
+        # A missed ban in a simulated draft counts as a ban of the rarest champion, and that mustn't be one of these.
+        m.presence_long = np.pad(self.presence_long, (0, k), constant_values=self.presence_long.min())
+        m._affinity = np.pad(self._affinity, ((0, 0), (0, k)))
+        m._meta = {name: np.pad(v, (0, k), constant_values=0 if name == "patch_new" else np.log(EPS)) for name, v in self._meta.items()}
+        m.disabled = disabled
         m._views, m._scores = {}, {}
         return m
 
@@ -376,8 +405,10 @@ class DraftModel:
                 return sum((w[k] * v for k, v in columns.items()), nothing)
             if len(self._scores) > 100:
                 self._scores.clear()
+            own_roles = total(self._fixed(action, me, opp)) + total(self._by_own_roles(action, me, OPEN_ROLES))
+            own_roles[:, [self.cidx[c] for c in self.disabled if c in self.cidx]] = -np.inf  # never picked, never banned
             found = self._scores[key] = Scores(
-                own_roles=total(self._fixed(action, me, opp)) + total(self._by_own_roles(action, me, OPEN_ROLES)),
+                own_roles=own_roles,
                 their_roles=np.stack([total(self._by_their_roles(action, opp, OPEN_ROLES, step))
                                       for step in (0, SECOND_BANS)]),
                 moment=w["slot_affinity"] * self._affinity, opening=total(self._opening(action, me)),
