@@ -33,7 +33,6 @@ export interface NextPlan {
   game: number
   late: number[]
   targets: Target[] // whom to go after, best first
-  take: [champion: string, share: number][]
   ours: ByRole<number> // how often our own players would be off comfort
   seconds: number
 }

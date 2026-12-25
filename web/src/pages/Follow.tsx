@@ -334,10 +334,10 @@ function NextGame({ plan, view, start }: { plan: NextPlan; view: View; start: St
             <div><span>Taking from their pool</span><Stroke value={first.lean} /></div>
             <div><span>Drafting normally</span><Stroke value={first.normal} /></div>
           </div>
-          {plan.take.length > 0 && (
+          {first.order.length > 0 && (
             <div className="follow-take">
-              <h3>Take</h3>
-              <ul>{plan.take.slice(0, 5).map(([c]) => <li key={c}><Magnet name={c} size={48} tip="" /><small>{c}</small></li>)}</ul>
+              <h3>Take the first one that’s free</h3>
+              <ul>{first.order.slice(0, 5).map((c) => <li key={c.champion}><Magnet name={c.champion} size={48} tip="" /><small>{c.champion}</small></li>)}</ul>
             </div>
           )}
         </>

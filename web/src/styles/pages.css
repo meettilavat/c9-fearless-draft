@@ -27,12 +27,16 @@
 .track .from { right: calc(100% - var(--a) * 100% + 13px); color: var(--ink-2); }
 .track .to { left: calc(var(--c) * 100% + 13px); font-weight: 700; }
 
+.targets > .hint { margin-top: 2px; }
+.aim .call { grid-row: span 2; }
 .call { display: grid; gap: 12px; align-content: start; justify-items: start; }
 .big { font-size: 18px; line-height: 1.4; }
 .big b { margin-right: 4px; font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
-.order { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: start; gap: 18px 44px; }
-.order h3 { margin-bottom: 8px; }
-.order .hint { margin-top: 10px; max-width: 46ch; }
+.per-game ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 4px; max-width: 460px; margin: 10px 0 12px; }
+.per-game li { display: grid; justify-items: center; align-content: start; gap: 3px; text-align: center; }
+.per-game li b { font-size: 15px; line-height: 1.2; }
+.order { grid-column: 1; display: grid; gap: 10px; justify-items: start; align-content: start; }
+.order p { max-width: 74ch; }
 .gains { display: flex; flex-wrap: wrap; gap: 0 9px; }
 .gains p { width: 100%; margin-bottom: 7px; }
 
@@ -58,11 +62,14 @@
 .games tr[data-target] .name { background: var(--mark); box-shadow: 0 0 0 4px var(--mark); }
 .games th small { font-weight: 400; margin-top: 3px; }
 .games td > small { display: block; margin: 4px 0 7px; }
+.games tr:not([data-target]) .stroke::before { background: var(--frame); }
+@media screen { .games[data-one] tbody:not(.ours) tr:not([data-target]) .pool { display: none; } }
 .pool { display: flex; flex-wrap: wrap; gap: 5px; }
 .games .blank { color: var(--ink-2); font-size: 15px; }
 .games .done > * { display: inline-block; vertical-align: middle; margin-right: 10px; }
 .games .done small { display: block; }
 .wants { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 36px; }
+.wants > b { font-size: 17px; line-height: 1.2; }
 .add { width: 36px; height: 36px; padding: 0; border: 1.5px dashed var(--edge); border-radius: 50%; font-size: 20px; line-height: 1; font-weight: 400; color: var(--ink-2); }
 .add:hover { border-color: var(--ink); color: var(--ink); }
 .popover { position: absolute; z-index: 10; top: calc(100% + 8px); left: 0; width: 220px; padding: 10px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--board); }

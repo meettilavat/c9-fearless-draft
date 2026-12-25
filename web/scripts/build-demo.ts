@@ -105,10 +105,9 @@ const edits = { lineups: {}, pools: {} }
 const meta = await prepare('GET', '/api/meta')
 const { us, them } = meta
 const series = app.planRequest(meta, app.newSeries(us, them), edits)
-const plan = await prepare('POST', '/api/plan', series)
+await prepare('POST', '/api/plan', series)
 await prepare('POST', '/api/scout', { team: them, last: null, edits })
 await prepare('POST', '/api/practice', { ...series, wants: {} })
-await prepare('POST', '/api/worth', { ...series, role: plan.targets[0].role, strength: 'lean' })
 await prepare('POST', '/api/draft', { us, them, us_side: 'blue', first_side: 'blue', locked: [], bans_before: [], planned: [], edits, actions: [] })
 await prepare('GET', '/api/proof')
 await prepare('GET', '/api/evidence')

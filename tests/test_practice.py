@@ -1,12 +1,12 @@
-"""What to practice, and what one pick is worth."""
+"""What to practice."""
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from fearless import planner, practice
 from fearless.api import app
-from fearless.config import PROJECT_ROOT, ROLES
-from fearless.data import Store, get_store
+from fearless.config import ROLES
+from fearless.data import get_store
 from fearless.draft import get_model
 from fearless.rosters import Edits, apply_edits
 
@@ -15,7 +15,7 @@ client = TestClient(app)
 
 
 def set_runs(patch, n):
-    for name in ("RUNS", "SCREEN", "WORTH_RUNS"):
+    for name in ("RUNS", "SCREEN"):
         patch.setattr(practice, name, n)
 
 
@@ -92,37 +92,13 @@ def test_players_we_know_nothing_about_get_no_numbers(model):
 def test_late_games(model, monkeypatch, best_of, played, late):
     set_runs(monkeypatch, 40)
     assert practice.report(model, US, THEM, best_of, played)["late"] == late
-    w = practice.worth(model, US, THEM, "mid", best_of=best_of, games_played=played)
-    assert (w["late"], w["game"]) == (late, played + 1)
 
 
-# ---- what a pick is worth --------------------------------------------------------------------------
-def test_picks_are_sorted_by_what_they_do(model, monkeypatch):
-    set_runs(monkeypatch, 800)
-    w = practice.worth(model, US, THEM, "top")
-    gains = [points(p["gain"]) for p in w["picks"]]
-    assert set(names(w["picks"])) == {model.champions[i] for i in np.flatnonzero(model.comfort(THEM)[0])}
-    assert gains == sorted(gains, reverse=True) and w["picks"][0]["clear"] and gains[0] >= 3
-    assert all(p["can"] is (p["stage_games"] > 0) and 0 <= p["get"] <= 1 for p in w["picks"])
-
-
-def test_a_planned_pick_is_compared_like_the_others(model):
-    """Our player in that role can only play one of them, so planning one must not make the rest look useless."""
-    plain = practice.worth(model, US, THEM, "top")
-    first, second, third = names(plain["picks"])[:3]
-    assert practice.worth(model, US, THEM, "top", wants={0: {"pick": [first], "ban": []}}) == plain
-    left = practice.worth(model, US, THEM, "top", games_played=1, gone={first}, wants={1: {"pick": [], "ban": [second]}})
-    assert third in names(left["picks"]) and not {first, second} & set(names(left["picks"]))
-
-
-def test_we_only_say_we_dont_know_when_we_dont(model):
-    new = apply_edits(model, Edits(lineups={US: {"top": "new:Somebody"}}))
-    ours = [p for p in practice.worth(new, US, THEM, "top")["picks"] if p["player"] == "Somebody"]
-    assert ours and all(p["can"] is None for p in ours)
-    never = next(p for p in practice.worth(model, US, THEM, "top")["picks"] if p["can"] is False)
-    ready = apply_edits(model, Edits(pools={model.lineup[US]["top"]: {never["champion"]: "ready"}}))
-    row = next(p for p in practice.worth(ready, US, THEM, "top")["picks"] if p["champion"] == never["champion"])
-    assert row["can"] is True and row["stage_games"] == 0, "a coach's rating is not a stage game"
+def test_they_go_after_us_the_way_we_go_after_them(model, monkeypatch):
+    set_runs(monkeypatch, 1000)
+    exposed = {p["role"]: p["now"] for p in practice.report(model, US, THEM)["players"]}
+    for t in planner.plan(model, THEM, US, runs=1000)["targets"]:
+        assert exposed[t["role"]] == pytest.approx(t["lean"], abs=0.06), "the Plan page of the other team says the same"
 
 
 # ---- noise, the API, and the check on real matches ---------------------------------------------------
@@ -133,21 +109,16 @@ def test_small_and_noisy_differences_dont_count():
 
 
 def test_answers_are_kept(monkeypatch):
-    body = {"us": US, "them": THEM, "best_of": 1, "role": "top"}
-    first = {path: client.post(path, json=body).json() for path in ("/api/practice", "/api/worth")}
+    body = {"us": US, "them": THEM, "best_of": 1}
+    first = client.post("/api/practice", json=body).json()
     monkeypatch.setattr(practice, "report", None)
-    monkeypatch.setattr(practice, "worth", None)
-    assert all(client.post(path, json=body).json() == answer for path, answer in first.items())
+    assert client.post("/api/practice", json=body).json() == first
 
 
-@pytest.mark.parametrize(("path", "change", "status"), [
-    ("practice", {"them": US}, 400), ("practice", {"them": "nobody"}, 404),
-    ("practice", {"best_of": 1, "played": [{"us": [], "them": []}]}, 400),
-    ("worth", {"role": "adc"}, 422), ("worth", {"strength": "hard"}, 422),
-    ("worth", {"edits": {"lineups": {THEM: {"top": "new:Somebody"}}, "pools": {}}}, 400),
-])
-def test_bad_requests_say_what_is_wrong(path, change, status):
-    r = client.post(f"/api/{path}", json={"us": US, "them": THEM, "role": "top", **change})
+@pytest.mark.parametrize(("change", "status"), [
+    ({"them": US}, 400), ({"them": "nobody"}, 404), ({"best_of": 9}, 422), ({"best_of": 1, "played": [{"us": [], "them": []}]}, 400)])
+def test_bad_requests_say_what_is_wrong(change, status):
+    r = client.post("/api/practice", json={"us": US, "them": THEM, **change})
     assert r.status_code == status and r.json()["detail"]
 
 
@@ -156,14 +127,3 @@ def test_it_also_works_without_threads(monkeypatch):
         raise RuntimeError("can't start new thread")  # what the browser demo says
     monkeypatch.setattr(planner, "ThreadPoolExecutor", no_threads)
     assert planner.side_by_side(str, [1, 2]) == ["1", "2"]
-
-
-def test_the_check_on_stage_runs_on_the_made_up_league():
-    found = practice.on_stage(get_store())
-    assert set(practice.ON_STAGE) < set(found) and found["pairs"] >= found["players"] > 5 and abs(found["change"]) < 1
-
-
-@pytest.mark.skipif(not (PROJECT_ROOT / "data" / "index.sqlite").exists(), reason="needs the licensed GRID data")
-def test_the_page_quotes_what_real_matches_say():
-    found = practice.on_stage(Store(PROJECT_ROOT / "data" / "index.sqlite"))
-    assert {k: found[k] for k in practice.ON_STAGE} == practice.ON_STAGE and found["z"] < -3

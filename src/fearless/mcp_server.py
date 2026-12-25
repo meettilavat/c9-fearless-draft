@@ -161,24 +161,6 @@ def shares(rows: Iterable[list]) -> str:
     return ", ".join(f"{c} ({pct(p)})" for c, p, *_ in rows)
 
 
-def take_first(worth: dict, name: str) -> tuple[str, list[str]]:
-    """What the Plan page says under "Take first": which of the target's champions do the most in the next game."""
-    def points(p: dict) -> int:
-        return whole(p["gain"] * 100)
-    game, rows = worth["game"], worth["picks"]
-    best = [p for p in rows if p["clear"] and p["can"] is not False][:4]
-    if not best:
-        return f"Which of {name}'s champions we take in game {game} makes no difference we can measure.", []
-    weak = [p["champion"] for p in rows if p not in best and p["get"] >= 0.5 and p["gain"] < best[0]["gain"] / 3]
-    new = next((p for p in rows if p["clear"] and p["can"] is False and points(p) >= points(best[0])), None)
-    text = (f"Take first in game {game}: {', '.join(f"{p['champion']} (+{points(p)})" for p in best)}. That is how many "
-            f"points more often {name} is off comfort in {game_range(worth['late'])} than if we take nothing of theirs in "
-            f"game {game}.")
-    if new:
-        text += f" {new['champion']} would bring {points(new)}, but {new['player']} has no stage games on it."
-    return text + (f" Hardly worth a pick: {listed(weak)}." if weak else ""), [p["champion"] for p in best[:3]]
-
-
 def pool(champions: list[dict], typed: bool = False) -> str:
     """Champions with games and wins. A pool typed in from public statistics has no wins."""
     return ", ".join(f"{c['champion']} {c['games']}" + ("" if typed else f" ({c['wins']} won)") for c in champions)
@@ -247,7 +229,7 @@ def plan_series(
         target: Annotated[str | None, Field(
             description="Player or role to go after. Leave it out for the best one")] = None,
         how_hard: Annotated[Literal["lean in", "all in"], Field(
-            description="How much our picks lean to their champions")] = "lean in",
+            description="How many of our bans go at them in each late game: one, or three for all in")] = "lean in",
         picks_first: Annotated[Literal["us", "them"] | None, Field(
             description="Who picks first in the next game, if known")] = None,
         our_plan: Annotated[list[Wish] | None, Field(
@@ -284,24 +266,26 @@ def plan_series(
     hard = {"lean in": "lean", "all in": "commit"}[how_hard]
     role, cost, board = aim["role"], aim["cost"][hard], plan["boards"][f"{aim['role']}:{hard}"]
     r, normal, name = ROLES.index(role), plan["boards"]["none"], names[role]
-    first, best = take_first(api.what_a_pick_is_worth(api.WorthRequest(**series, role=role, strength=hard)), name)
-    if wants.get(games[0], {}).get("pick"):  # we have already decided
-        best = []
+    order = [c["champion"] for c in aim["order"]]
     out += ["", f"{'Go after' if target else 'Best target'}: {name} ({role}). "
                 f"{pct(aim[hard])} of {late} off comfort, instead of {pct(aim['normal'])}. "
                 + ("It costs us nothing we can measure." if cost < 0.02
                    else f"The price: our own players are off comfort {whole(cost * 100)} points more often."),
-            first, "", f"Game by game, {how_hard} on {name}:"]
+            f"Take one of their champions in every game, and if it's gone the next one: {', '.join(order[:len(games) + 3])}. "
+            f"They are what {name} would fall back on in {late}, and our players can play them." if order
+            else f"None of our players can play one of {name}'s champions, so only bans can take them away.",
+            "", f"Game by game, {how_hard} on {name}:"]
     for i, g in enumerate(games):
-        take = listed(best, "or") if best and g == games[0] else shares(board["take"][i])
+        take = listed(f"{c}{'' if there == 1 else f' (still there in {pct(there)} of the series)'}" for c, there in board["take"][i])
         out.append(f"- Game {g}: {board['left'][1][i][r]:.1f} comfort champions left "
                    f"({normal['left'][1][i][r]:.1f} normally), "
                    f"off comfort {pct(board['off'][1][i][r])} ({pct(normal['off'][1][i][r])} normally). "
-                   f"Take {take or 'nothing of theirs, it is gone'}."
+                   f"Take {take if board['take'][i] else 'what we want'}."
                    + (f" Ban {shares(board['ban'][i])}." if board["ban"][i] else ""))
-    out.append("The percentage behind a champion is how often we pick or ban it in the simulated series."
-               + (f" Bans join in from game {plan['late'][0]}, because earlier ones made no difference in the "
-                  "simulations." if games[0] < plan["late"][0] else ""))
+    out.append("The percentage behind a ban is how often we ban that champion in the simulated series."
+               + (f" From game {plan['late'][0]} on {count(plan['bans'][hard], 'ban')} per game "
+                  f"{'goes' if plan['bans'][hard] == 1 else 'go'} at {name}. Earlier ones would do less: a banned champion "
+                  "is back in the next game." if games[0] < plan["late"][0] else ""))
     for when, rows in (("first", "gain_first"), ("second", "gain_second")):
         gains = (plan["first_pick"] or {}).get(rows)
         if gains:

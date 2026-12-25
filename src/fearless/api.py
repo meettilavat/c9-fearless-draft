@@ -7,9 +7,7 @@ from __future__ import annotations
 
 import json
 from collections import OrderedDict
-from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
@@ -156,49 +154,28 @@ def series_plan(req: PlanRequest):
     return _PLANS[key]
 
 
-# ---- practice, and what a pick is worth ----------------------------------------------------------------
-class WorthRequest(PlanRequest):
-    role: Literal["top", "jungle", "mid", "bot", "support"]  # the opposing player we go after
-    strength: Literal["lean", "commit"] = "lean"
-
-
+# ---- practice ---------------------------------------------------------------------------------------
 _ANSWERS: OrderedDict[str, dict] = OrderedDict()
-
-
-def answer(question: str, req: PlanRequest, work: Callable[[DraftModel, dict], dict]) -> dict:
-    """`work` gets the model and what earlier games mean for the next ones. It takes a moment, so the last answers are kept."""
-    if len(req.played) >= req.best_of:
-        raise HTTPException(400, "The series is over")
-    if req.us == req.them:
-        raise HTTPException(400, "Pick two different teams")
-    key = question + req.model_dump_json()
-    if key not in _ANSWERS:
-        m = model_for(req.edits)
-        check_teams(m, req.us, req.them)
-        _ANSWERS[key] = work(m, {"gone": {c for g in req.played for c in (*g.us, *g.them)},
-                                 "past_bans": memory_of(req.us, req.them, [g.bans for g in req.played])})
-        while len(_ANSWERS) > 64:
-            _ANSWERS.popitem(last=False)
-    _ANSWERS.move_to_end(key)
-    return _ANSWERS[key]
 
 
 @app.post("/api/practice")
 def what_to_practice(req: PlanRequest):
     """Who can they run out of champions on our side, and which new champion would help most?"""
-    ruled_out = {player: {c for c, level in levels.items() if level == "off"} for player, levels in req.edits.pools.items()}
-    return answer("practice", req, lambda m, so_far: practice.report(m, req.us, req.them, req.best_of, len(req.played), first=req.first, ruled_out=ruled_out, **so_far))
-
-
-@app.post("/api/worth")
-def what_a_pick_is_worth(req: WorthRequest):
-    """Which of the target's champions to take first in the next game."""
-    def work(m: DraftModel, so_far: dict) -> dict:
-        if not m.view(req.them).known[ROLES.index(req.role)]:
-            raise HTTPException(400, "We don't know what that player can play yet")
-        return practice.worth(m, req.us, req.them, req.role, req.strength, req.best_of, len(req.played),
-                              wants={g - 1: w for g, w in req.wants.items()}, first=req.first, **so_far)
-    return answer("worth", req, work)
+    if len(req.played) >= req.best_of:
+        raise HTTPException(400, "The series is over")
+    if req.us == req.them:
+        raise HTTPException(400, "Pick two different teams")
+    key = req.model_dump_json()
+    if key not in _ANSWERS:  # it takes a moment, so the last answers are kept
+        m = model_for(req.edits)
+        check_teams(m, req.us, req.them)
+        ruled_out = {player: {c for c, level in levels.items() if level == "off"} for player, levels in req.edits.pools.items()}
+        _ANSWERS[key] = practice.report(m, req.us, req.them, req.best_of, len(req.played), {c for g in req.played for c in (*g.us, *g.them)},
+                                        req.first, ruled_out, memory_of(req.us, req.them, [g.bans for g in req.played]))
+        while len(_ANSWERS) > 64:
+            _ANSWERS.popitem(last=False)
+    _ANSWERS.move_to_end(key)
+    return _ANSWERS[key]
 
 
 # ---- live draft -------------------------------------------------------------------------------------
