@@ -1,0 +1,47 @@
+{
+  "trained_on": {
+    "start": "2025-07-01",
+    "end": "2026-01-01",
+    "examples": {
+      "pick": 11817,
+      "ban": 11824
+    }
+  },
+  "pick": {
+    "meta_short": 0.6471,
+    "meta_long": 0.0633,
+    "meta_pick_short": 0.3874,
+    "team_habit": 0.5093,
+    "team_first_pick": 0.1261,
+    "player_habit": 0.3553,
+    "role_fit": 0.7293,
+    "slot_affinity": 0.7402,
+    "series_own_ban": 0.3731,
+    "series_opp_ban": 0.2453
+  },
+  "ban": {
+    "meta_short": 1.1343,
+    "meta_long": -0.1448,
+    "team_habit": 0.4267,
+    "target_habit": 0.4004,
+    "banned_vs_target": 0.4499,
+    "target_player_habit": 0.558,
+    "target_role_fit": 0.7077,
+    "own_player_habit": -0.271,
+    "slot_affinity": 0.5711,
+    "series_own_ban": 0.8618,
+    "series_opp_ban": 0.1968
+  },
+  "temperature": {
+    "pick": [
+      0.9,
+      1.0,
+      1.2
+    ],
+    "ban": [
+      0.85,
+      0.95,
+      1.1
+    ]
+  }
+}

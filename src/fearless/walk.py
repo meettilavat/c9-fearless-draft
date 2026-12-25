@@ -6,16 +6,23 @@ from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 
-from .data import Game, Store
+from .data import Game, Series, Store
 
 _STORE: Store | None = None
 
 
+def is_fearless(series: Series) -> bool:
+    """False if a champion was picked twice. A few cup series end in a game without the rule."""
+    picked = [p.champion for g in series.games if g.valid for p in g.picks]
+    return len(picked) == len(set(picked))
+
+
 def match_days(store: Store, start: datetime, end: datetime | None = None) -> list[tuple[datetime, list[Game]]]:
-    """(midnight UTC, games with complete drafts that day), oldest first."""
+    """(midnight UTC, games with complete drafts from Fearless series that day), oldest first."""
+    fearless = {s.series_id for s in store.series.values() if is_fearless(s)}
     days: dict[datetime, list[Game]] = defaultdict(list)
     for g in store.valid_games:
-        if g.complete_draft and g.started_at >= start and not (end and g.started_at >= end):
+        if g.complete_draft and g.series_id in fearless and g.started_at >= start and not (end and g.started_at >= end):
             days[datetime(g.started_at.year, g.started_at.month, g.started_at.day, tzinfo=timezone.utc)].append(g)
     return sorted(days.items())
 
