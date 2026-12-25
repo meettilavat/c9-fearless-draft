@@ -23,7 +23,7 @@ from threading import Lock
 import numpy as np
 
 from .data import DRAFT_ORDER
-from .draft import OPEN_ROLES, SECOND_BANS, DraftModel, Scores
+from .draft import OPEN_ROLES, SECOND_BANS, SUITS, DraftModel, Scores
 
 INSIST = 3.0  # a planned champion that is still free gets taken at the first chance 95% of the time
 BLOCK = 1000  # runs drafted together. Fewer give threads too little to do between steps, more no longer fit the cache
@@ -127,7 +127,7 @@ class _Series:
         self.there = 1 - np.isin(model.champions, list(gone)).astype(np.float32)  # (n,) 0 for champions that are gone
         self.past = np.array([[past_bans.get(t, {}).get(c, 0.0) for c in model.champions] for t in teams])  # see ban_memory
         self.fit = [(np.log(model.role_dist + 0.01) + 0.5 * model.comfort(t)).T.astype(np.float32) for t in teams]
-        self.fits = OPEN_ROLES @ model.role_dist > 0.15  # (32, n) does the champion fit one of the open roles?
+        self.fits = OPEN_ROLES @ model.role_dist > SUITS  # (32, n) does the champion fit one of the open roles?
         scores = [[model.scores(a, teams[t], teams[1 - t]) for a in ACTIONS] for t in (0, 1)]
         self.tables = [self._tables(dict(zip(ACTIONS, scores[t]))) for t in (0, 1)]
         # Log-odds for a champion that team s banned in the last game, when team t acts: [t, action, s].

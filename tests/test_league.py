@@ -102,7 +102,7 @@ def test_a_row_says_what_the_plan_says(everyone):
 
 def test_a_row_names_the_most_exposed_player_even_if_the_plan_suggests_another():
     """Somebody who would run out anyway is still the first to run out."""
-    players = [{"role": role, "player": name, "known": True} for role, name in (("bot", "Bo"), ("support", "Su"))]
+    players = [{"role": role, "player": name, "known": True, "stage_games": 60} for role, name in (("bot", "Bo"), ("support", "Su"))]
     targets = [{"role": "support", "normal": 0.35, "lean": 0.75, "order": [{"champion": "Karma"}]},
                {"role": "bot", "normal": 0.72, "lean": 0.96, "order": [{"champion": c} for c in ("Ezreal", "Caitlyn", "Jinx", "Vayne")]}]
     row = league.row({"teams": [None, {"id": "t9", "name": "Them", "players": players}], "late": [3, 4, 5], "runs": 9, "targets": targets})

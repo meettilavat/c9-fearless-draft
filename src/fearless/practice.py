@@ -18,7 +18,7 @@ import numpy as np
 
 from . import planner
 from .config import ROLES
-from .draft import DraftModel
+from .draft import SUITS, DraftModel
 from .rosters import Edits, apply_edits
 from .simulate import Lean, Runs, clear, off_comfort, share, simulate
 
@@ -115,7 +115,7 @@ def report(model: DraftModel, us: str, them: str, best_of: int = 5, games_played
 def candidates(model: DraftModel, team: str, r: int, without: Iterable[str]) -> list[str]:
     """Champions the player in role `r` could add: they fit the role and teams use them. Most popular first."""
     use = np.maximum(model.presence, model.presence_long)
-    fits = (model.role_dist[r] > 0.15) & ~model.comfort(team)[r] & (use >= IN_USE)
+    fits = (model.role_dist[r] > SUITS) & ~model.comfort(team)[r] & (use >= IN_USE)
     names = [model.champions[i] for i in np.argsort(-use * model.role_dist[r], kind="stable") if fits[i]]
     return [c for c in names if c not in set(without)]
 

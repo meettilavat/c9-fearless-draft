@@ -32,7 +32,7 @@ const norm = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]
 const table = <T extends string>(rows: Partial<Record<T, string>>) =>
   new Map(Object.entries<string | undefined>(rows).flatMap(([to, words]) => words!.split(' ').map((w) => [w, to as T] as const)))
 
-const SHORT = table({
+export const SHORT = table({
   aatrox: 'aat', alistar: 'ali', aurelionsol: 'asol', blitzcrank: 'blitz', caitlyn: 'cait', cassiopeia: 'cass cassio', chogath: 'cho', drmundo: 'mundo',
   evelynn: 'eve', ezreal: 'ez', fiddlesticks: 'fiddle', gangplank: 'gp', hecarim: 'hec heca', heimerdinger: 'heimer', jarvaniv: 'j4 jarvan jarvan4',
   kaisa: 'kai', kassadin: 'kass', katarina: 'kat kata', khazix: 'k6 kha', kogmaw: 'kog', ksante: 'ks', leblanc: 'lb', leesin: 'lee', leona: 'leo',

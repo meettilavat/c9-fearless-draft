@@ -8,24 +8,26 @@ of five out before it starts, shows which opponent you can run out of champions,
 ![The Plan page for Cloud9 against LYON: a chart of how often each LYON player ends up off comfort, the call to go after their top laner Naak Nako, what is left of it if LYON sees it coming, and the start of the game-by-game plan](docs/img/plan.png)
 
 In hard Fearless, every champion that gets picked is gone for the rest of the series, for both teams. At Worlds in
-October 2026, Cloud9 went to game 5 against Karmine Corp. Blaber had come with 13 champions they'd played three or more
-times on stage since January 2025. After four games, six of them were left. Karmine Corp banned four of those and picked
-the fifth, and Blaber ended up on Lillia, with two stage games.
+October 2026, Cloud9 went to game 5 against Karmine Corp. Blaber had come with 13 jungle champions they'd played three
+or more times on stage since January 2025. After four games, six of them were left. Karmine Corp banned four of those
+and picked the fifth, and Blaber ended up on Lillia, with two stage games.
 
-We call that **off comfort**: on a champion with fewer than three stage games. Bans push a player there for one game.
-Picks do it for the rest of the series, and so far nobody aims those. In real series, the player who is hit hardest
-loses no more champions than in drafts that aim at nobody.
+We call that **off comfort**: on a champion with fewer than three stage games, or on one that hardly anybody plays in
+their role. Bans push a player there for one game. Picks do it for the rest of the series, and we see no sign that
+anybody aims those yet. In real series, the player who is hit hardest loses no more champions than in drafts that aim at
+nobody.
 
 Fearless does aim. For every opposing player it shows how often they'd be off comfort late in the series if we draft as
-usual, if we take one of their champions in every game, and if we go all in, and what that costs our own players. The
-coach picks a target, and the choice becomes a plan for each game that they can change, print and draft from.
+usual, if we take one of their champions in every game and ban another from game 3 on, and if we go all in, and what
+that costs our own players. The coach picks a target, and the choice becomes a plan for each game that they can change,
+print and draft from.
 
 This is an entry for Category 2 (LoL) of the Cloud9 x JetBrains *Sky's The Limit* 2026 hackathon.
 
 ## Try it
 
 **In the browser.** [The demo](https://meettilavat.github.io/c9-fearless-draft/) runs the real simulator on your own
-device. The first plan can be read right away, everything else follows after about 16 MB, and nothing you enter leaves
+device. The first plan can be read right away, everything else follows after about 16 MB, and what you enter stays on
 the device.
 
 **On your computer.** You need [uv](https://docs.astral.sh/uv/), which fetches the right Python by itself:
@@ -64,13 +66,14 @@ is a sheet for each game with what we take, what we ban and what every player st
 the plan, and the whole series is simulated again.
 
 And if they see it coming? If LYON uses its first pick on Naak Nako's champions from game 3 on, the 62% drops to 21%.
-The page says so, and names the player to go after next, because a team that saves one player leaves the other four
-alone.
+That's less than without a plan, and it's no exception: over all pairs of LCS teams it goes from 39% without a plan to
+64% with one, and to 9% if they answer like this. It costs them their first pick in every late game, and it leaves their
+other four players alone. So the page says what's left of the plan, and names the player to go after next.
 
-**Draft** follows the real thing, with either side picking first. Type three letters and press Enter. For the champions
-we could take now it plays the rest of the series out, so a coach sees what this pick does to games 3 to 5, next to what
-happens if we leave the target's champions alone. The app can also draft for the other team, to rehearse a whole series
-against it.
+**Draft** follows the real thing, with either side picking first. Type three letters and press Enter. For up to three of
+the target's champions that we could take now it plays the rest of the series out, so a coach sees what this pick does
+to games 3 to 5, next to what happens if we leave the target's champions alone. The app can also draft for the other
+team, to rehearse a whole series against it.
 
 ![The Draft page at our first pick of game 1: the draft so far on two lines, the champions we could take with what each does to Naak Nako's late games, and what every player has left](docs/img/draft.png)
 
@@ -100,17 +103,17 @@ two teams and see what the plan would have said before each of their series.
 **What only a coach knows** goes in by hand. Paste champion pools straight from Google Sheets, Excel or a chat: Fearless
 shows what it read and what would change before anything does, and one click takes it back. Click any player to change a
 line-up or a pool, for example after scrims. If Riot takes a champion out of pro play for a while, name it once on the
-Plan page, and neither team picks or bans it anywhere in the app. A plan travels as a link. It sits in the part of the
-address that browsers don't send to a server, and anyone with the link can see the pools in it.
+Plan page, and neither team picks or bans it in any plan, draft or report. A plan travels as a link. It sits in the part
+of the address that browsers don't send to a server, and anyone with the link can see the pools in it.
 
-The LCS line-ups for 2027 are typed in from public reports, and so are the pools of ten players who are new to these
-leagues or changed roles. Each one has its source.
+The LCS line-ups for 2027 are typed in from public reports, and so are the pools of ten players who changed leagues or
+roles or are new to these leagues. Each one has its source.
 
 ## Is it right?
 
 We first saw the effect in the GRID data: 475 series from the Americas, Europe and Korea. Then we checked it on 1,160
-other series from the public record, in leagues and at events that GRID's data doesn't cover. What would count was
-settled before we saw a result.
+other series from the public record, in leagues, seasons and at events that GRID's data doesn't have. What would count
+was settled before we saw a result.
 
 | | Where we saw it: GRID | Where we checked it: public record |
 |---|---|---|
@@ -122,20 +125,25 @@ settled before we saw a result.
 | The real ban was among the app's five best guesses | **59%** | **63%** |
 | The most popular champions for the open roles got | 50% | 52% |
 
-- **It isn't just small pools.** The first two rows compare players with their own averages. Taking champions that they
-  don't play made no difference.
+- **The first two rows compare like with like**: each player with their own average, with pool size and game number held
+  equal. Counted over everybody it was 42% and 43% on GRID, and on the public record it even fell, from 32% to 24%.
+  Players who know many champions lose more of them and cope better. Among those who knew nine or ten, plain counts rise
+  from 21% to 40%, and from 24% to 33%.
+- **It has to be their champions.** Taking ones that a player doesn't play didn't push them off comfort.
 - **The app only knew the past.** For every day it saw what had happened before that day, and its weights were learned
-  on 2025.
+  on 2025. In 2026 alone the result is the same.
 - **At Worlds it expected too much.** That's the strictest test, because Worlds began after the last match the app was
   made from. The players it named were off comfort in 14 of 78 late games, where it had expected 19. Over all players it
   was 38 of 389 instead of 61. At Worlds, players stuck to what they knew more than the app thought.
 
 ![The Proof page: how often players were off comfort by how many of their champions the other team had taken, in the series where we saw it and in those where we checked it](docs/img/proof.png)
 
-**What it doesn't do.** It doesn't predict who wins. Knowing the draft barely improved on a plain team rating (64.2% of
-winners right instead of 63.8%), so there is no win probability anywhere in the app. It can't see scrims or solo queue.
-And no team has used a plan in a real match yet. What lost champions do to a player is measured. How many more a team
-takes by following the plan is a simulation.
+**What it doesn't do.** It can't show that off comfort loses games. Weaker teams have more players off comfort and lose
+more, but from one game to the next in the same series it made no clear difference to who won, or to gold. What a coach
+gets is a say in what the other team has left to play. It doesn't predict who wins either. Knowing the draft barely
+improved on a plain team rating (64.2% of winners right instead of 63.8%), so there is no win probability anywhere in
+the app. It can't see scrims or solo queue. And no team has used a plan in a real match yet. What lost champions do to a
+player is measured. How many more a team takes by following the plan is a simulation.
 
 [METHODOLOGY.md](METHODOLOGY.md) has the full approach, every result, and the ideas we tested and dropped.
 
@@ -150,14 +158,14 @@ takes by following the plan is a simulation.
    from game 3 on one ban per game at them. So every number on the page belongs to exactly what the page says to do.
 
 The engine is Python with numpy behind FastAPI. The app is React and TypeScript, without a component library. The
-browser demo is the same Python in a web worker, through Pyodide. The server keeps nothing about a coach's plan: plans,
-line-up changes and notes on pools stay in the browser.
+browser demo is the same Python in a web worker, through Pyodide. The server writes nothing about a coach to disk:
+plans, line-up changes and notes on pools stay in the browser.
 
 ```bash
-uv run pytest                 # 271 tests, most of them on a made-up league
+uv run pytest                 # 274 tests, most of them on a made-up league
 uv run fearless-backtest      # play 2026 back again
 uv run fearless-evidence      # measure again what the other team's picks do to a player
-cd web && npm ci && npm test  # 109 tests for the web app
+cd web && npm ci && npm test  # 113 tests for the web app
 ```
 
 [AGENTS.md](AGENTS.md) says what each part does, for people as well as for coding agents.
@@ -166,7 +174,8 @@ cd web && npm ci && npm test  # 109 tests for the web app
 
 - **JetBrains Air, in PyCharm.** The data pipeline, role inference and the first draft model and app were built on
   December 3 by Claude, running as an Air agent on the project open in PyCharm.
-- **PyCharm 2026.3.** The repository is a PyCharm project. Open it and 15 run configurations are ready: the app, the
+- **PyCharm 2026.3.** The repository is a PyCharm project. Open it, choose this folder's `.venv` if
+  PyCharm asks for an interpreter (`uv sync` makes it), and 15 run configurations are ready: the app, the
   data setup, the backtest, training, every group of tests, the web builds and the dev servers. Two data sources come
   with it, the public record and the licensed matches. [sql/scouting.sql](sql/scouting.sql) has questions to ask them.
 - **HTTP Client.** `requests/` has a request for every endpoint. The 20 in [requests/api.http](requests/api.http) also

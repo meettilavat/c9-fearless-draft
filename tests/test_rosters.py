@@ -239,3 +239,24 @@ def test_a_request_cant_fill_the_memory_with_made_up_names(model, teams):
     assert len(m.champions) == len(model.champions) + rosters.MOST_NEW and m.view(teams[0]).games.shape == (len(ROLES), len(m.champions))
     with pytest.raises(ValidationError):
         Edits(disabled=list(pool))
+
+
+@pytest.mark.parametrize("level", ["main", "ready"])
+def test_a_coachs_word_counts_for_a_role_the_champion_is_never_played_in(model, teams, level):
+    us, them = teams
+    support, r = model.lineup[them]["support"], ROLES.index("support")
+    new = [c for i, c in enumerate(model.champions) if model.role_dist[r, i] < 0.15 and not model.player_pool[support].get(c)][:3]
+    before, m = model.comfort(them)[r].sum(), apply_edits(model, Edits(pools={support: dict.fromkeys(new, level)}))
+    assert m.comfort(them)[r].sum() == before + len(new) == before + 3
+    assert np.allclose(m.role_dist.sum(0), 1)
+    sim = simulate(m, us, them, games=5, runs=400, seed=1)
+    ours = [m.cidx[c] for c in new]
+    assert np.isin(sim.played[1][..., r], ours).any()  # and they get to play it
+    assert not np.isin(simulate(model, us, them, games=5, runs=400, seed=1).played[1][..., r], ours).sum() > np.isin(sim.played[1][..., r], ours).sum()
+
+
+def test_a_replay_calls_the_same_champions_off_comfort_as_the_plan(model, teams):
+    team = teams[0]
+    for r, role in enumerate(ROLES):
+        player = model.lineup[team][role]
+        assert [not model.off_comfort(player, role, c) for c in model.champions] == model.comfort(team)[r].tolist()

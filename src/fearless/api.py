@@ -1,6 +1,6 @@
 """HTTP API and static web app.  Run:  uv run fearless serve   (then open http://localhost:8000)
 
-The server keeps no user data. Line-up edits, pool ratings, plans and drafts live in the browser and are sent along
+The server writes no user data to disk. Line-up edits, pool ratings, plans and drafts live in the browser and are sent along
 with each request, so several people can use one server without touching each other's work.
 """
 from __future__ import annotations
@@ -371,7 +371,7 @@ def replay(series_id: str):
                 r, t = ROLES.index(p.role), p.team_id
                 e = m.player_pool.get(p.player_id, {}).get(p.champion)
                 played.append({"side": g.side_of(t), "role": p.role, "player": p.player, "champion": p.champion,
-                               "games_before": e.games if e else 0, "off": not e or e.games < COMFORT_GAMES,
+                               "games_before": e.games if e else 0, "off": m.off_comfort(p.player_id, p.role, p.champion),
                                "said": round(float(said[t][g.number - 1][r]), 3) if t in said and m.view(t).known[r] else None})
         out.append({"number": g.number, "patch": g.patch, "blue": s.team_name(g.blue), "red": s.team_name(g.red),
                     "first_side": g.first_side, "winner": g.side_of(g.winner), "minutes": round((g.duration_s or 0) / 60),

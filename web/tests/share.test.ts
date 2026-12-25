@@ -347,7 +347,7 @@ test('the plan as text says what the sheet shows', () => {
     'Go after Goblet (mid): off their comfort champions 45% of the time in game 3 of 400 simulated series, instead of 30%.',
     'Game 2: take Ahri and Syndra, ban Vi and Rell.',
     'Game 3: take Azir, ban Zac, Viktor and Vi.',
-    'If a pick is gone, take the next, and after the last Viktor and Orianna.',
+    'If a pick is gone, take the next, and once those are gone, Viktor or Orianna.',
   ].join('\n'))
   const last = { ...plan, games: [3], boards: { ...plan.boards, 'mid:lean': { ...plan.boards['mid:lean'], take: [[['Azir', 0.8]]], next: ['Syndra', 'Viktor', 'Orianna'], ban: [[['Vi', 0.2]]] } } } as PlanData
   assert.match(planText(last, series), /\nGame 3: take Azir, ban Zac and Vi\.\nIf Azir is gone, take Syndra, Viktor or Orianna\.$/)

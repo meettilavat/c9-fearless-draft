@@ -142,7 +142,7 @@ def _player(m: dm.DraftModel, series: list[Game], teams: tuple[str, str], t: int
     def count(names: set[str], which: np.ndarray = comfort) -> int:
         return sum(bool(which[m.cidx[c]]) for c in names if c in m.cidx)
 
-    foreign = (m.role_dist[r] > 0.15) & ~comfort  # champions of their role, by the same rule as in `comfort`, but not theirs
+    foreign = (m.role_dist[r] > dm.SUITS) & ~comfort  # champions of their role, by the same rule as in `comfort`, but not theirs
     picked = [{who: {p.champion for p in g.picks if p.team_id == who} for who in teams} for g in series]
     own, theirs = np.zeros(SERIES_RUNS), np.zeros(SERIES_RUNS)  # the same two shares in the simulated series
     sim_picks = [usual[sim.played[k]].sum(-1) for k in (t, 1 - t)]  # each (games, runs)

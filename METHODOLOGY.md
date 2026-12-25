@@ -13,7 +13,9 @@ the way to take champions away from a player for good is to pick them. That give
 draft tool answers: over the whole series, whose champion pool can we run dry, and what does it cost us?
 
 We call a champion **comfortable** for a player once they have played it at least three times on stage, and at least 15%
-of its games are in the role they play now. A player on anything else is **off comfort**.
+of its games, by anybody, are in the role they play now. A player on anything else is **off comfort**. This misses a
+rare pocket pick, such as Blaber's Ambessa in the jungle, until a coach adds it: what a coach marks as ready always
+counts.
 
 ## 1. The data
 
@@ -47,8 +49,9 @@ went to its last possible game, all champions came back. Those 12 series aren't 
 **Who played which role.** GRID leaves roles empty, and the order of the roster isn't the order of the roles. `roles.py`
 tries all 120 ways to assign five players to five roles and scores each on farm (junglers take camps, supports take few
 minions), on where the champion is usually played and on where the player usually plays. In 2026 most players carry a
-role quest item, which gives us 3,590 known answers. Without looking at those items the method gets all of them right.
-Leaguepedia, which writes roles down, agrees on every one of the 16,970.
+role quest item, which gives us 3,590 known answers. Without them the method gets all of these right too, though it
+knows from them where champions are usually played. Leaguepedia, which writes roles down, agrees on every one of the
+16,970.
 
 **Who picks first.** Since 2026, teams choose side and pick order separately, so red can pick first. It did in 237 of
 the 439 complete GRID games of 2026, in 1,816 of 2,964 on the public record, and never in 2025. We read who went first
@@ -87,14 +90,15 @@ never change the ranking. They're fitted on 2026 up to the day before Worlds, so
 nothing was fitted to.
 
 **Disabled and new champions.** A champion that Riot has taken out of pro play for a while can be named once, and then
-neither team picks or bans it anywhere. One without stage games plays the role of whoever the coach gives it to, with no
-popularity and no history. Simulated drafts then pick it in under 1% of series, and in about 99% when it's planned.
+neither team picks or bans it in any plan, draft or report. One without stage games plays the role of whoever the coach
+gives it to, with no popularity and no history. Simulated drafts then pick it in under 1% of series, and in about 99%
+when it's planned.
 
 ## 3. Playing out a series
 
 `simulate.py` lets the draft model choose for both teams, game after game. Each choice is drawn from the model's
-probabilities, picked champions are locked, and the next game starts from what's left. First pick in the next game is
-given to each team half of the time unless the coach has set it, and alternates after that.
+probabilities, without the factors above, picked champions are locked, and the next game starts from what's left. First
+pick in the next game is given to each team half of the time unless the coach has set it, and alternates after that.
 
 `planner.py` drafts the series as usual first. Then it plays it again for every opposing player we could go after, with
 a plan that people can follow:
@@ -189,10 +193,10 @@ other team can also draft by itself, the way the model says it would, to rehears
 
 **New line-ups.** The matches end before the 2027 transfers. `rosters_2027.json` has the LCS line-ups from public
 reports, each with its source. A reported line-up counts until the team has played again. For ten players who changed
-leagues or roles, or who are new to these leagues, it also has the champions they played in 2025 and 2026, counted on a
-public statistics site. If the match data knows some of those games too, the larger count of the two is used. On the
-public record, which has the second divisions, only three of the ten still need that. A player nobody knows anything
-about has no pool until someone enters one, and the app says so instead of guessing.
+leagues or roles, or who are new to these leagues, it also has the champions they played in 2025 and 2026 (and for one
+player in late 2024), counted on a public statistics site. If the match data knows some of those games too, the larger
+count of the two is used. On the public record, which has the second divisions, only three of the ten still need that. A
+player nobody knows anything about has no pool until someone enters one, and the app says so instead of guessing.
 
 **Pasted ratings** become three levels. "Main" counts as 12 stage games, "ready" as 4, and "won't play" takes the
 champion out. The dialog shows how each rating was read before anything changes, and the coach can correct it.
@@ -328,25 +332,26 @@ were gone.
   there in each region: the Americas, Europe and Korea on GRID, and China, Korea, the Pacific, the Americas, Europe and
   international events on the public record.
 - **These are rates held equal, not counts.** Counted over everybody, players with none of their champions taken were
-  off comfort 43% of the time on GRID, and with two taken also 43%. Players with many champions lose more of them, and
-  cope better. Among players who know about equally many, plain counts rise too: with nine or ten champions, from 21%
-  with none taken to 40% with two, and from 24% to 33% on the public record.
+  off comfort 42% of the time on GRID, and with two taken 43%. On the public record it was 32% and 24%. Players with
+  many champions lose more of them, and cope better. Among players who know about equally many, plain counts rise too:
+  with nine or ten champions, from 21% with none taken to 40% with two, and from 24% to 33% on the public record.
 - Bans aimed at a player do about as much in that game: 5.9 points for every ten of the pool, against 6.5 in simulated
   series (5.2 against 6.2 on the public record). So both halves of leaning in on a player have about the right size.
 - If lost champions are the cause, other champions shouldn't matter. In every game the opponent takes a champion of the
   player's role. If it's one of theirs, that goes with 8.6 points more off comfort (error 0.9) than if it isn't. One
-  they don't play makes no difference (-0.8, error 1.2). On the public record it's 4.2 (error 0.5) and -2.3 (error 0.7).
+  they don't play doesn't push them off comfort (-0.8, error 1.2). On the public record it's 4.2 (error 0.5) and -2.3
+  (error 0.7).
 - Champions of theirs that the opponent had taken in its last series, against somebody else, don't push them off comfort
   either (-0.9, error 0.6, and -1.4, error 0.4). So it isn't about what that opponent likes to play.
 - Champions of theirs that the opponent only took in later games can't have caused anything yet, but at first sight they
   do matter (+5.3). They also do in simulated series, where nothing hidden can be going on (+4.4): a player who leaves
   their own champions alone leaves more to be taken later. As a share of what was still open after that game, the link
-  is gone (+0.4, error 0.3, and -0.2 in simulated series).
+  is gone (+0.4, error 0.3, and -0.2 in simulated series; -0.6, error 0.2, on the public record).
 
-**Nobody does it on purpose yet.** In 588 cases of a team in a series, the player hit hardest lost 2.65 champions to the
-opponent's picks. Simulated drafts that aim at nobody give 2.69 (error 0.02). On the public record it's 3.02 and 3.07.
-That leaves the idea open for whoever uses it first, and it's also why nobody can measure yet how much more a team gets
-by leaning in on one player.
+**We see no sign that anybody does it on purpose yet.** In 588 cases of a team in a series, the player hit hardest lost
+2.65 champions to the opponent's picks. Simulated drafts that aim at nobody give 2.69 (error 0.02). On the public record
+it's 3.02 and 3.07. That leaves the idea open for whoever uses it first, and it's also why nobody can measure yet how
+much more a team gets by leaning in on one player.
 
 ### Do the plan's calls hold up?
 
@@ -383,8 +388,9 @@ little less than drafting as usual gives.
 ### Does the draft decide who wins?
 
 Hardly, as far as these matches can tell. A rating based on earlier results alone calls 63.8% of winners on GRID. Adding
-side, pick order, comfort and champion form makes it 64.2%, and the log loss moves from 0.6657 to 0.6646, where a coin
-flip gives 0.6931. On the public record it's 63.4% and 63.0%, with a log loss of 0.6505 and 0.6457.
+side, pick order, comfort, champion form and how each player had done on the champion makes it 64.2%, and the log loss
+moves from 0.6657 to 0.6646, where a coin flip gives 0.6931. On the public record it's 63.4% and 63.0%, with a log loss
+of 0.6505 and 0.6457.
 
 Teams with more players on comfort champions do win more often in 2026, also with team strength accounted for (z = 2.7,
 and 4.4 on the public record). But that needn't be the champions: a team that is better than its rating says also knows
@@ -422,10 +428,10 @@ About what it does to a player, and to the result:
 - **A bigger number for the opponent's picks.** Our first version of that check said 7.3 points instead of 4.8. Pools
   grow as the data goes on, and in a small pool every lost champion is a big share while being off comfort is common
   anyway. At equal pool size a third of the effect was gone.
-- **Proof that a new champion helps.** The app showed one for a day: each champion a player added went with 5.9 points
-  fewer late games off comfort. But three games make a champion comfortable, so the counting alone produces that. With
-  each player's series shuffled the effect is the same, and in our made-up league, where nobody learns anything, it's 7
-  points. Practice therefore rests on the simulation alone.
+- **Proof that a new champion helps.** The app showed one for an evening: each champion a player added went with 5.9
+  points fewer late games off comfort. But three games make a champion comfortable, so the counting alone produces that.
+  With each player's series shuffled the effect is the same, and in our made-up league, where nobody learns anything,
+  it's 7 points. Practice therefore rests on the simulation alone.
 - **Off comfort costs gold in lane.** It doesn't show. With team strength, both players, both champions and the last
   pick accounted for, being off comfort made a difference of -2 gold at 15 minutes (error 14), where a typical gap
   between two opponents is 703. At 10 minutes it's +1 (error 8).
@@ -470,8 +476,8 @@ About the plan:
   when a season starts, the first matches of any region are worth adding at once.
 - **It underrates champions kept for late in a series.** Players who are comfortable on a champion that's in only 1 to
   5% of games took it 210 times in games 3 to 5 on the public record. The model had expected 140 (z = 4.6).
-- The public record ends on November 14, 2026, on patch 26.20, and GRID's data on October 13. New champions and changed
-  ones are unknown to the app until `fearless update` brings matches with them.
+- The public record ends on November 14, 2026, mostly on patch 26.20, and GRID's data on October 13. New champions and
+  changed ones are unknown to the app until `fearless update` brings matches with them.
 - It assumes 2027 keeps the draft rules of 2026. The LEC
   [has confirmed it](https://www.fragster.com/lec-2027-no-best-of-one-matches/). For the LCS we found no announcement
   either way as of December 24, 2026.

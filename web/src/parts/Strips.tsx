@@ -3,9 +3,9 @@ import { plural } from '../lib/format'
 import { replaced, useApp, type Plan } from '../lib/series'
 import { and, openLink, samePlan } from '../lib/share'
 
-/** What waits at the top of the page: a plan someone sent, a link that doesn't work, a paste that can be undone. */
+/** What waits at the top of the page: a plan someone sent, a link that doesn't work, a paste or a cleared draft that can be undone. */
 export function Strips({ link }: { link?: string }) {
-  const { meta, series, edits, shelf, mine, offer, pasted, dispatch } = useApp()
+  const { meta, series, edits, shelf, mine, offer, pasted, cleared, dispatch } = useApp()
   const [broken, setBroken] = useState('')
   const top = useRef<HTMLDivElement>(null)
   const teamName = (id: string) => meta.teams.find((t) => t.id === id)!.name
@@ -70,6 +70,13 @@ export function Strips({ link }: { link?: string }) {
           <p><b>You’re looking at the plan you opened.</b> Your own work is set aside.{!!losing?.length && ` Keeping this one replaces ${and(losing)}.`}</p>
           <button type="button" className="main" onClick={say(() => dispatch({ type: 'mine', keep: false }))}>Go back to mine</button>
           <button type="button" onClick={say(() => dispatch({ type: 'mine', keep: true }))}>Keep this one</button>
+        </div>
+      )}
+      {cleared && (
+        <div className="strip" data-follow>
+          <p><b>Cleared {cleared.what}.</b></p>
+          <button type="button" onClick={say(() => dispatch({ type: 'cleared', undo: true }))}>Undo</button>
+          <button type="button" onClick={say(() => dispatch({ type: 'cleared', undo: false }))}>Close</button>
         </div>
       )}
       {pasted && (

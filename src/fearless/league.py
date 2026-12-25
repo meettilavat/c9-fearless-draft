@@ -47,10 +47,10 @@ def row(plan: dict) -> dict:
     exposed first, and which of that player's champions we take. `best` is whom the plan itself suggests: the one our drafting
     changes most, which is somebody else if the most exposed would run out anyway."""
     them = plan["teams"][1]
-    names = {p["role"]: p["player"] for p in them["players"]}
+    who = {p["role"]: {"player": p["player"], "stage_games": p["stage_games"]} for p in them["players"]}
     targets = sorted(plan["targets"], key=lambda t: -t["lean"])
     return {"team": {"id": them["id"], "name": them["name"]}, "late": plan["late"], "runs": plan["runs"],
-            "targets": [{"role": t["role"], "player": names[t["role"]], "normal": t["normal"], "lean": t["lean"]} for t in targets],
+            "targets": [{"role": t["role"], **who[t["role"]], "normal": t["normal"], "lean": t["lean"]} for t in targets],
             "best": plan["targets"][0]["role"] if targets else None,
             "take": [c["champion"] for t in targets[:1] for c in t["order"][:3]],
             "unknown": [{"role": p["role"], "player": p["player"]} for p in them["players"] if not p["known"]]}
@@ -64,6 +64,7 @@ def ours(rows: Iterable[dict]) -> dict:
     players = []
     for role in {t["role"]: 0 for t in everyone}:
         mine = [t for t in everyone if t["role"] == role]
-        players.append({"role": role, "player": mine[0]["player"], **{k: round(mean(t[k] for t in mine), 3) for k in ("normal", "lean")}})
+        players.append({"role": role, "player": mine[0]["player"], "stage_games": mine[0]["stage_games"],
+                        **{k: round(mean(t[k] for t in mine), 3) for k in ("normal", "lean")}})
     players.sort(key=lambda p: -p["lean"])
     return {"opponents": len(rows), "late": rows[0]["late"] if rows else [], "players": players}

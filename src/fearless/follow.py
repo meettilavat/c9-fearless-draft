@@ -25,7 +25,7 @@ from starlette import concurrency
 from . import planner
 from .config import DATA_DIR, ROLES, SOURCE
 from .data import DRAFT_ORDER, DraftAction, Store, draft_order, other, parse_time
-from .draft import COMFORT_GAMES, DraftModel, DraftState, ban_memory, get_model
+from .draft import DraftModel, DraftState, ban_memory, get_model
 from .meetings import morning
 
 # Nearly all of a feed is fights, items and positions. Only these lines can change a draft, a line-up or the score.
@@ -350,7 +350,7 @@ class Watch:
         return out
 
     def _played(self, g: FeedGame) -> dict:
-        """Who ended up on what. The same rule as everywhere: three stage games make a comfort champion."""
+        """Who ended up on what. The same rule as everywhere, see DraftModel.comfort."""
         m, rows = self.model, []
         for team, side in sorted(g.sides.items(), key=lambda of: of[1]):
             lineup = m.lineup.get(team, {})
@@ -361,7 +361,7 @@ class Watch:
                 entry = m.player_pool.get(player, {}).get(on[player])
                 games = entry.games if entry else 0
                 rows.append({"side": side, "role": role, "player": m.player_name.get(player) or self.feed.players[team][player],
-                             "champion": on[player], "games_before": games, "off": games < COMFORT_GAMES})
+                             "champion": on[player], "games_before": games, "off": m.off_comfort(player, role, on[player])})
         return {"kind": "played", "game": g.number, "players": rows}
 
     def _plan(self, played: int, gone: set[str]) -> dict:

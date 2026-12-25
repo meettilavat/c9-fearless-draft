@@ -26,6 +26,7 @@
 .league [data-ours] { outline: 2.5px solid var(--ink); outline-offset: -1px; border-radius: 6px; }
 .league [data-ours] td:last-child { padding-right: 12px; }
 .league + .hint { margin-top: 14px; }
+.league td:nth-child(2) small { display: block; }
 @media screen and (max-width: 1300px) { .league thead small { display: block; margin: 0; } }
 
 @media screen and (max-width: 860px) {

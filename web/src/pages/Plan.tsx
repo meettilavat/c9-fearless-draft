@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ROLES, useQuery, type Board, type Gain, type Kind, type PlanData, type Player, type Role, type Strength, type Target, type Who } from '../lib/api'
 import { useLeftOut } from '../lib/champions'
 import { gameRange, inWords, month, pct, plural, roleName, sentence } from '../lib/format'
-import { aimOf, planRequest, playedGames, useApp, type Aim } from '../lib/series'
+import { aimOf, clashes, planRequest, playedGames, useApp, type Aim } from '../lib/series'
 import { and, ifGone, nobodyCan } from '../lib/share'
 import { vars } from '../lib/style'
 import { ChampionPicker, Choice, Fresh, Stroke } from '../parts/controls'
@@ -34,7 +34,7 @@ export function Plan() {
         <p className="lead">
           {series.bestOf === 1
             ? 'Nobody runs out in a single game. Picks and bans can still keep a player off the champions they know best.'
-            : 'In Fearless, every champion that gets picked is gone for the rest of the series. Keep picking from one player’s pool and they’re left with champions they haven’t played on stage.'}
+            : 'In Fearless, every champion that gets picked is gone for the rest of the series. Keep picking from one player’s pool and they’re left with champions they’ve hardly played on stage.'}
         </p>
       </div>
       <Fresh query={query}>
@@ -72,7 +72,7 @@ function Targets({ plan, aim }: { plan: PlanData; aim: Aim | null }) {
   return (
     <fieldset className="targets">
       <legend>How often each player is off their comfort champions in {late}</legend>
-      <p className="hint">A comfort champion is one they’ve played in three or more stage games since {month(meta.data.from)}.</p>
+      <p className="hint">A comfort champion is one of their role that they’ve played in three or more stage games since {month(meta.data.from)}.</p>
       <div className="targets-head" aria-hidden="true">
         <span className="key"><i className="dot normal" />If we draft normally</span>
         <span className="key"><i className="dot lean" />If we lean in</span>
@@ -276,7 +276,7 @@ function Sheet({ plan, board, target }: { plan: PlanData; board: Board; target: 
         </table>
       </div>
       <p className="hint">
-        The bars show how often a player ends up on a champion outside their comfort pool. A struck magnet is a comfort champion that is {edits.disabled && 'disabled, or '}most likely
+        The bars show how often a player ends up on a champion outside their comfort pool. A crossed-out portrait is a comfort champion that is {edits.disabled && 'disabled, or '}most likely
         gone before that game starts. From {plan.runs.toLocaleString('en-US')} simulated series between {us.name} and {them.name}, with both teams drafting the way they and their players have on stage.
         {!target && ' No target is set, so this is what happens if we draft normally.'}
       </p>
@@ -337,7 +337,8 @@ function Wants({ game, kind, ideas }: { game: number; kind: Kind; ideas: Idea[] 
   const [adding, setAdding] = useState(false)
   const mine = series.wants[game]?.[kind] ?? []
   const toggle = (champion: string) => dispatch({ type: 'want', game, kind, champion })
-  const rest = ideas.filter((i) => !mine.includes(i.champion))
+  const clash = clashes(series, game, kind) // what the rest of the coach's own plan rules out here
+  const rest = ideas.filter((i) => !mine.includes(i.champion) && !clash.has(i.champion))
   const live = [...mine.filter((c) => !leftOut(c)), ...rest.map((i) => i.champion)]
   return (
     <div className="wants">
@@ -355,7 +356,7 @@ function Wants({ game, kind, ideas }: { game: number; kind: Kind; ideas: Idea[] 
       {!live.length && <small>As usual</small>}
       <span className="paper">{live.join(', ')}</span>
       <button type="button" className="add" aria-expanded={adding} aria-label={`Add a ${kind} for game ${game}`} onClick={() => setAdding(!adding)}>+</button>
-      {adding && <div className="popover"><ChampionPicker autoFocus label={`Champion to ${kind}`} exclude={new Set([...mine, ...(edits.disabled ?? [])])} onPick={toggle} onClose={() => setAdding(false)} /></div>}
+      {adding && <div className="popover"><ChampionPicker autoFocus label={`Champion to ${kind}`} exclude={new Set([...mine, ...clash, ...(edits.disabled ?? [])])} onPick={toggle} onClose={() => setAdding(false)} /></div>}
     </div>
   )
 }

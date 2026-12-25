@@ -42,8 +42,8 @@ function Twice({ e }: { e: Evidence }) {
     <>
       <p className="lead">
         Once a champion is played, it’s gone for the rest of the series. When the other team takes the ones a player knows, that player ends up off
-        comfort: on a champion they’ve played fewer than three times on stage. We saw it in {e.series} series. Then we looked
-        at {count(again.series)} others, from leagues and events the first ones don’t cover. It was there too, though weaker.
+        comfort: on a champion they’ve played fewer than three times on stage, or that hardly anybody plays in their role. We saw it in {e.series} series. Then we looked
+        at {count(again.series)} others, from leagues, seasons and events the first ones don’t have. It was there too, though weaker.
       </p>
       <figure className="twice">
         <figcaption>How often the average player was off comfort, by how many of their champions the other team had taken</figcaption>
@@ -57,8 +57,10 @@ function Twice({ e }: { e: Evidence }) {
         champions to fall back on: {Math.round(again.pool)} on average instead of {Math.round(e.pool)}.
       </p>
       <p className="hint">
-        The bars compare players with themselves, with the number of champions they know and the game number held equal. Plain counts say the same.
-        Players who knew nine or ten champions were off comfort {pct(first[0])} of the time with none of those taken, and {pct(first[2])} with two taken.
+        The bars compare players with themselves, with the number of champions they know and the game number held equal. A plain count over everybody
+        doesn’t show it ({pct(everybody(e.counted, 0))} with none taken and {pct(everybody(e.counted, 2))} with two in the first set, {pct(everybody(again.counted, 0))} and {pct(everybody(again.counted, 2))} in
+        the second), because players who know many champions lose more of them and cope better. Among
+        players who knew nine or ten champions, it does. They were off comfort {pct(first[0])} of the time with none of those taken, and {pct(first[2])} with two taken.
         In the second set it was {pct(second[0])} and {pct(second[2])}.
       </p>
     </>
@@ -181,12 +183,12 @@ function Limits({ d, e }: { d: Results; e: Evidence }) {
     <section>
       <h2>What it can’t do</h2>
       <ul className="limits">
-        <li><b>Tell you who wins.</b> From team strength alone we call {(100 * strength.accuracy).toFixed(1)}% of games right. Adding everything about the draft makes it {(100 * draft.accuracy).toFixed(1)}%.</li>
+        <li><b>Tell you who wins.</b> From team strength alone we call {(100 * strength.accuracy).toFixed(1)}% of games right. Adding what we know about the draft makes it {(100 * draft.accuracy).toFixed(1)}%.</li>
         <li><b>Promise that off comfort means beaten.</b> Weaker teams have more players off comfort, and they lose more. But from one game to the next in the same series, it made no clear difference to who won. It didn’t cost players gold either: {Math.abs(lane.gold)} after 15 minutes, where a typical gap is {lane.typical_gap}.</li>
-        <li><b>Prove a plan before you try it.</b> What losing champions does to a player is measured. How many you can take by going after one is simulated, because nobody does it on purpose yet: the player hit hardest loses {e.focus.happened.toFixed(1)} a series, and drafts that aim at nobody give {e.focus.normal.toFixed(1)}.</li>
+        <li><b>Prove a plan before you try it.</b> What losing champions does to a player is measured. How many you can take by going after one is simulated, because we see no sign that anybody does it on purpose yet: the player hit hardest loses {e.focus.happened.toFixed(2)} a series, and drafts that aim at nobody give {e.focus.normal.toFixed(2)}.</li>
         <li><b>Tell you where their jungler will be.</b> We looked for habits on the map. A jungler changes far more from one game to the next than junglers differ from each other.</li>
-        <li><b>See what isn’t on stage.</b> Practice games, solo queue and signings are missing until you add what you know to a player’s pool. A champion a team has saved all week will catch it out too.</li>
-        <li><b>Mark its own homework perfectly.</b> We compared several versions of the app on the same games, so small differences here mean little.</li>
+        <li><b>See what isn’t on stage.</b> Practice games, solo queue and signings outside the LCS are missing until you add what you know to a player’s pool. A champion a team has saved all week will catch it out too.</li>
+        <li><b>Mark its own homework perfectly.</b> We compared about 220 versions of the model on the same games, so small differences here mean little.</li>
       </ul>
     </section>
   )
@@ -215,8 +217,8 @@ function Closer({ e }: { e: Evidence }) {
       <details>
         <summary>You can count it, too</summary>
         <p>
-          A count over everybody shows nothing: {pct(everybody(e.counted, 0))} off comfort with none of their champions taken, {pct(everybody(e.counted, 2))} with
-          two. Players who know many champions lose more of them, and cope better. So compare players who know about equally many.
+          Players who know many champions lose more of them, and cope better, so a count over everybody mixes two things up. These rows compare players
+          who know about equally many.
         </p>
         <table className="numbers">
           <caption>How often they were off comfort, counted</caption>
@@ -252,7 +254,7 @@ function Closer({ e }: { e: Evidence }) {
         <ul>
           <li>The first record is GRID’s official match data. Its license doesn’t let us pass it on, so only totals are here. The second is <a href="https://lol.fandom.com">Leaguepedia</a>, where fans record professional matches.</li>
           <li>All 1,697 games that are in both have the same sides, winner and roles. Of 1,680 complete drafts, 1,666 are the same in all 20 steps.</li>
-          <li>From the second record we count every series the first one doesn’t have, if club teams played it on a stage and a picked champion was gone for the rest of it. That leaves out the Demacia Cup, where all champions came back for the deciding game, the national teams of the Esports Nations Cup, and the online qualifiers for the Esports World Cup. Counting them too gives the same answer.</li>
+          <li>From the second record we count every series the first one doesn’t have, if club teams played it on a stage and a picked champion was gone for the rest of it. That leaves out the Demacia Cup, where all champions came back for the deciding game, the national teams of the Esports Nations Cup, and the online qualifiers for the Esports World Cup. Counting the Demacia Cup and the qualifiers too gives the same answer.</li>
           <li>We worked out our totals from Leaguepedia’s match tables, which are shared under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</li>
         </ul>
       </details>

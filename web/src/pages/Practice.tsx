@@ -87,7 +87,7 @@ function Answer({ data, who, normal, popular }: { data: PracticeData; who: Expos
         </dl>
         {popular && (
           <p>
-            Everybody wants {popular.champion}, so learning it would help less. It was picked or banned in {pct(popular.use)} of recent games, and it’s only still
+            Everybody wants {popular.champion}, so learning it would help {who.player} less. It was picked or banned in {pct(popular.use)} of recent games, and it’s only still
             there {share(popular.there, data.late)}.
           </p>
         )}

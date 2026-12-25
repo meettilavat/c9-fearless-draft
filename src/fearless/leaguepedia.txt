@@ -10,7 +10,7 @@ What we changed:
 - We kept the first divisions, the international events, and the second divisions of North America and Korea. The
   Esports Nations Cup is left out.
 - Players' real names are left out. Where Leaguepedia tells two players apart by their real names, four characters stand
-  in for them, such as Loki#4f2a.
+  in for them, such as Loki#ba7b.
 - League names are short, and the 20 steps of each draft are in the order in which they happened.
 
 "uv run fearless update" gets newer games from the same place and changes them in the same way.

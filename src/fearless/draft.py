@@ -36,6 +36,8 @@ from .data import DRAFT_ORDER, Game, Store, draft_order, other
 WEIGHTS_PATH: Path = shipped("weights")
 EPS = 1e-3
 COMFORT_GAMES = 3  # a champion counts as comfortable once the player has this many stage games on it
+SUITS = 0.15  # a champion suits a role when more than this share of its games are in it
+VOUCHED = 0.2  # and this much of it counts for a role once a coach says that one of the players plays it there
 
 PICK_FEATURES = ["meta_short", "meta_long", "meta_pick_short", "team_habit", "team_first_pick", "player_habit", "role_fit",
                  "slot_affinity", "series_own_ban", "series_opp_ban"]
@@ -350,6 +352,25 @@ class DraftModel:
         m._meta, m._views, m._scores = {}, {}, {}
         return m
 
+    def with_roles(self, played: Iterable[tuple[str, str]]) -> DraftModel:
+        """A light copy in which these champions suit these roles, because a coach says one of the players plays them there."""
+        new: dict[str, set[int]] = {}
+        for champion, role in played:
+            r = ROLES.index(role)
+            if self.role_dist[r, self.cidx[champion]] <= SUITS:
+                new.setdefault(champion, set()).add(r)
+        if not new:
+            return self
+        m = copy.copy(self)
+        m.role_dist = self.role_dist.copy()
+        for champion, roles in new.items():
+            share = m.role_dist[:, self.cidx[champion]]  # a view, so this changes the table
+            share *= (1 - VOUCHED * len(roles)) / (1 - share[list(roles)].sum())
+            share[list(roles)] = VOUCHED
+        m._take_turns()
+        m._views, m._scores = {}, {}
+        return m
+
     def view(self, team: str) -> TeamView:
         if team not in self._views:
             games, recent = np.zeros((2, 5, len(self.champions)))
@@ -364,7 +385,7 @@ class DraftModel:
             self._views[team] = TeamView(
                 games=games, share=self.role_dist * recent / np.where(total > 0, total, 1),
                 pick=self._vec(self.team_pick.get(team, {})) / (self.team_w[team] or 1.0),
-                known=((games >= COMFORT_GAMES) & (self.role_dist > 0.15)).any(1), league=league,
+                known=((games >= COMFORT_GAMES) & (self.role_dist > SUITS)).any(1), league=league,
                 plays=self.role_dist * (recent + 1) / (total * self._role_share + 1), **self._habits(team, league))
         return self._views[team]
 
@@ -375,7 +396,12 @@ class DraftModel:
 
     def comfort(self, team: str) -> np.ndarray:
         """(5, n) True where the player in that role has COMFORT_GAMES or more games on a champion of that role."""
-        return (self.view(team).games >= COMFORT_GAMES) & (self.role_dist > 0.15)
+        return (self.view(team).games >= COMFORT_GAMES) & (self.role_dist > SUITS)
+
+    def off_comfort(self, player: str, role: str, champion: str) -> bool:
+        """Was that player off comfort on this champion? The same rule as in `comfort`, for a match that was really played."""
+        entry, i = self.player_pool.get(player, {}).get(champion), self.cidx.get(champion)
+        return entry is None or i is None or entry.games < COMFORT_GAMES or bool(self.role_dist[ROLES.index(role), i] <= SUITS)
 
     def pool(self, player: str | None) -> list[PoolEntry]:
         return sorted(self.player_pool.get(player or "", {}).values(), key=lambda e: (-e.weight, -e.games))
@@ -410,7 +436,7 @@ class DraftModel:
     def could_play(self, team: str, picks: list[str]) -> np.ndarray:
         """(5, n) True where a champion suits a role that still needs one, with the picks so far where `assign_roles` puts them."""
         taken = self.assign_roles(team, picks).values()
-        return (self.role_dist > 0.15) & np.array([[role not in taken] for role in ROLES])
+        return (self.role_dist > SUITS) & np.array([[role not in taken] for role in ROLES])
 
     # ---- features -------------------------------------------------------------------------------
     # One method per group, by what the columns depend on. Open roles come as (5,) or (m, 5) of 0/1 -> (n,) or (m, n).

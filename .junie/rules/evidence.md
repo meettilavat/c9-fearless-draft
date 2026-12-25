@@ -4,8 +4,8 @@ Coaches decide things with these numbers, so each one says what it is and has be
 
 ## What we say
 
-- **Off comfort** means on a champion the player has played fewer than three times on stage, in the role they play now.
-  Say "off comfort". Don't say "beaten", "weak" or "bad".
+- **Off comfort** means on a champion the player has played fewer than three times on stage, or that hardly anybody
+  plays in their role (see `comfort` in `draft.py`). Say "off comfort". Don't say "beaten", "weak" or "bad".
 - Say where a number comes from: plans are simulated, drafts are predicted, scouting reports are counted from matches.
 - We may say that players end up off comfort more often once their usual champions are gone, and that the other team's
   picks and bans do that. We measured both in real series.

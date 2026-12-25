@@ -31,7 +31,7 @@ export function EngineStatus() {
       <i className="engine-line" data-stage={stage} style={vars({ v: share })} />
       <p role="status">
         {stage === 'ready' ? (
-          <><b>The simulator is running in your browser.</b> Change anything you like. Nothing you enter leaves this device.</>
+          <><b>The simulator is running in your browser.</b> Change anything you like. What you enter stays on this device.</>
         ) : (
           <>
             {stage === 'start'

@@ -4,7 +4,7 @@ import { useChampions, useLeftOut } from '../lib/champions'
 import { gameRange, plural, roleName } from '../lib/format'
 import { lastChoice, needsRanking, ranked, rowsOf, useAhead, useGamePlan, wishOf, type Effect, type Wish } from '../lib/lookahead'
 import { search } from '../lib/search'
-import { aimOf, bansBefore, isDone, lockedBefore, picksOf, playedGames, stepsOf, useApp, type Aim } from '../lib/series'
+import { aimOf, bansBefore, isDone, lockedBefore, pickedAfter, picksOf, playedGames, stepsOf, useApp, type Aim } from '../lib/series'
 import { and } from '../lib/share'
 import { Done, Final } from '../parts/AfterDraft'
 import { Choice, Fresh, Stroke } from '../parts/controls'
@@ -32,7 +32,9 @@ export function Draft() {
   const at = fixing ?? game.steps.length
   const turn = at < 20 ? steps[at] : null
   const locked = useMemo(() => lockedBefore(meta, series, n), [meta, series, n])
-  const gone = useMemo(() => new Set([...locked, ...(edits.disabled ?? []), ...game.steps.filter((c, i) => c && i !== fixing)]), [locked, edits, game, fixing])
+  const picking = turn?.action === 'pick'
+  const later = useMemo(() => (picking ? pickedAfter(meta, series, n) : []), [picking, meta, series, n])
+  const gone = useMemo(() => new Set([...locked, ...later, ...(edits.disabled ?? []), ...game.steps.filter((c, i) => c && i !== fixing)]), [locked, later, edits, game, fixing])
   const alone = series.rehearsal !== undefined // the other team drafts by itself
   const theirs = alone && turn?.who === 'them' && fixing === null && n === upNext // and it's their turn
 
@@ -48,7 +50,7 @@ export function Draft() {
   const made = (action: Kind) => steps.slice(0, at).flatMap((s, i) => (s.who === 'us' && s.action === action && game.steps[i] ? [game.steps[i]] : []))
   const wish = turn?.who === 'us' ? wishOf(plan, aim, n, turn.action, series.wants, { pick: made('pick'), ban: made('ban') }, gone) : null
   const query = useQuery<Reply>('/api/draft', {
-    us: series.us, them: series.them, us_side: game.usSide, first_side: steps[0].side, locked, bans_before: bansBefore(meta, series, n),
+    us: series.us, them: series.them, us_side: game.usSide, first_side: steps[0].side, locked: [...locked, ...later], bans_before: bansBefore(meta, series, n),
     planned: wish ? [...new Set([...wish.own, ...wish.theirs, ...wish.other])].slice(0, 20) : [], edits,
     actions: game.steps.slice(0, at).map((champion, i) => ({ action: steps[i].action, side: steps[i].side, champion })),
     ...(theirs && { seed: series.rehearsal }),
@@ -75,6 +77,10 @@ export function Draft() {
   const show = (g: number) => {
     setChosen(g)
     setFixing(null)
+  }
+  const look = (g: number) => {
+    setUntil(0) // someone who looks around doesn't want the drafts to run on
+    show(g)
   }
   const step = (champion: string) => {
     dispatch({ type: 'place', game: n, at, champion })
@@ -158,7 +164,7 @@ export function Draft() {
     <>
       <header className="draft-head">
         <h1>Game {n}</h1>
-        <Choice<number> label="Game" hideLabel value={n} onChange={show}
+        <Choice<number> label="Game" hideLabel value={n} onChange={look}
           options={Array.from({ length: series.bestOf }, (_, i) => [i + 1, isDone(series.games[i]) ? `${i + 1} done` : `${i + 1}`])} />
         <div className="files">
           {fresh ? sides : (
@@ -249,7 +255,7 @@ export function Draft() {
       <p className="sr" role="status">{news.length > 0 && did(news[news.length - 1].action, [news[news.length - 1].champion])}</p>
       {turn && (
         <div className="shelf" inert={theirs}>
-          <Tray key={n} gone={gone} locked={locked.length} label={`${turn.who === 'us' || theirs ? 'Our' : `${them.name}’s`} ${turn.action}`} onPlace={place} at={at} />
+          <Tray key={n} gone={gone} locked={locked.length} later={later.length} label={`${turn.who === 'us' || theirs ? 'Our' : `${them.name}’s`} ${turn.action}`} onPlace={place} at={at} />
         </div>
       )}
     </>
@@ -370,7 +376,7 @@ function Bench({ who, name, side, rows, roles, aimed, verb, onPlace }: {
 }
 
 /** Every champion, on the ledge under the board. Type three letters and press Enter. */
-function Tray({ gone, locked, label, onPlace, at }: { gone: Set<string>; locked: number; label: string; onPlace: (champion: string) => void; at: number }) {
+function Tray({ gone, locked, later, label, onPlace, at }: { gone: Set<string>; locked: number; later: number; label: string; onPlace: (champion: string) => void; at: number }) {
   const all = useChampions()
   const [typed, setTyped] = useState('')
   const [role, setRole] = useState<Role | null>(null)
@@ -395,6 +401,7 @@ function Tray({ gone, locked, label, onPlace, at }: { gone: Set<string>; locked:
           onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && typed && first && place(first.name)} />
         <Choice<Role | null> label="Role" hideLabel value={role} options={[[null, 'All roles'], ...ROLES.map((r): [Role, string] => [r, roleName[r]])]} onChange={filter} />
         {locked > 0 && <small>{locked} champions are gone from earlier games.</small>}
+        {later > 0 && <small>{later} are picked in later games.</small>}
         <DisabledHere />
       </div>
       <ul>

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Advice, Kind, Meta, PlanData } from '../src/lib/api.ts'
 import { lastChoice, needsRanking, ranked, rowsOf, wishOf } from '../src/lib/lookahead.ts'
-import { newSeries, planRequest, reduce, stepsOf, type Action, type Aim, type Saved, type Series } from '../src/lib/series.ts'
+import { clashes, newSeries, pickedAfter, picksOf, planRequest, reduce, stepsOf, type Action, type Aim, type Saved, type Series } from '../src/lib/series.ts'
 import { openLink, pack, readPlan, toSend } from '../src/lib/share.ts'
+import { search } from '../src/lib/search.ts'
 import { CHAMPIONS } from './league.ts'
 
 const meta = {
@@ -183,4 +184,38 @@ test('once the plan’s champion is gone, what the others do now decides', () =>
   assert.deepEqual(ranked(rows(gone), { options }).map(name), ['Gnar', 'Ornn', 'Rumble'])
   assert.deepEqual(ranked(rows(gone), { options: options.slice(0, 1) }).map(name), ['Gnar', 'Ornn', 'Rumble']) // the look-ahead left two out
   for (const ahead of [undefined, { options: [] }]) assert.deepEqual(ranked(rows(gone), ahead).map(name), ['Ornn', 'Rumble', 'Gnar'])
+})
+
+// ---- nothing a coach typed gets lost, and no plan breaks the rule ----
+
+test('a cleared draft or series comes back, until the series goes on', () => {
+  const state = draft(draft(start(), 1), 2, 7)
+  for (const action of [{ type: 'clear', game: 1 }, { type: 'restart' }, { type: 'again' }] as Action[]) {
+    const cleared = after(state, action)
+    assert.deepEqual(after(cleared, { type: 'cleared', undo: true }), state)
+    assert.deepEqual(after(cleared, { type: 'cleared', undo: false }), after(state, action, { type: 'cleared', undo: false }))
+    const on = after(cleared, { type: 'place', game: 1, at: 0, champion: CHAMPIONS[70] })
+    assert.ok(!on.cleared)
+  }
+  assert.ok(!after(start(), { type: 'restart' }).cleared) // nothing was lost
+})
+
+test('an earlier draft can’t take what a later one has picked', () => {
+  const { series } = draft(draft(start(), 1), 2)
+  assert.deepEqual(pickedAfter(meta, series, 1), picksOf(meta, series.games[1]))
+  assert.deepEqual(pickedAfter(meta, series, 2), [])
+})
+
+test('the coach’s own plan can’t pick a champion twice, or pick and ban it', () => {
+  const { series } = after(start(), { type: 'want', game: 2, kind: 'pick', champion: 'Ambessa' }, { type: 'want', game: 3, kind: 'ban', champion: 'Vi' })
+  const out = (game: number, kind: Kind) => [...clashes(series, game, kind)]
+  assert.deepEqual([out(1, 'pick'), out(1, 'ban')], [['Ambessa', 'Vi'], []]) // banning it before we want it costs us nothing later
+  assert.deepEqual([out(2, 'pick'), out(2, 'ban')], [['Vi'], ['Ambessa']])
+  assert.deepEqual([out(3, 'pick'), out(3, 'ban')], [['Ambessa', 'Vi'], ['Ambessa']])
+})
+
+test('the names coaches use find the champion', () => {
+  const all = ['Jarvan IV', 'Miss Fortune', 'Kha’Zix', 'Twisted Fate', 'Rakan', 'Soraka', 'Viktor', 'Vi'].map((name) => ({ name }))
+  const first = (typed: string) => search(all, typed)[0]?.name
+  assert.deepEqual(['j4', 'mf', 'k6', 'tf', 'raka', 'victor', 'vi'].map(first), ['Jarvan IV', 'Miss Fortune', 'Kha’Zix', 'Twisted Fate', 'Soraka', 'Viktor', 'Vi'])
 })

@@ -33,7 +33,7 @@ from .config import DEMO, INDEX_PATH, ROLES, SOURCE
 from .data import DRAFT_ORDER, draft_order, get_store, other
 from .draft import COMFORT_GAMES, DraftModel
 
-OFF_COMFORT = f"Off comfort means on a champion the player has fewer than {COMFORT_GAMES} stage games on in the data."
+OFF_COMFORT = f"Off comfort means on a champion the player has fewer than {COMFORT_GAMES} stage games on in the data, or that hardly anybody plays in their role."
 SIMULATED = "Simulated with the draft model choosing for both teams. It says how teams draft, not who wins."
 MADE_UP = "This is the made-up demo league: its teams, players and matches are invented."
 PUBLIC = "The matches come from Leaguepedia, the public record of pro games (https://lol.fandom.com, CC BY-SA 3.0)."

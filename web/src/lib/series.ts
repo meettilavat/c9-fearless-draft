@@ -30,6 +30,7 @@ export interface Saved extends Work {
   version: 2
   mine?: Work // the coach's own work, set aside while they look at a plan someone sent
   offer?: Plan // a plan from a link or a file, until the coach says what to do with it
+  cleared?: { what: string; before: Series } // drafts the coach has just thrown away, so they can get them back
   pasted?: { changes: PoolChanges; before: Edits['pools'] } // the last paste, so it can be undone
 }
 
@@ -51,6 +52,7 @@ export type Action =
   | { type: 'restart' }
   | { type: 'paste'; changes: PoolChanges }
   | { type: 'pasted'; undo: boolean }
+  | { type: 'cleared'; undo: boolean }
   | { type: 'offer'; plan: Plan }
   | { type: 'answer'; open: boolean }
   | { type: 'mine'; keep: boolean }
@@ -89,6 +91,15 @@ export function replaced(mine: Work, now: Work) {
 }
 
 export function reduce(state: Saved, a: Action): Saved {
+  const next = change(state, a)
+  const what = a.type === 'clear' ? `game ${a.game}` : a.type === 'restart' || a.type === 'again' ? 'the whole series' : ''
+  if (what && state.series.games.some((g) => g.steps.length)) return { ...next, cleared: { what, before: state.series } }
+  if (!next.cleared || next.series === state.series) return next
+  const { cleared: _old, ...rest } = next // the series went on, and bringing the old one back would undo that
+  return rest
+}
+
+function change(state: Saved, a: Action): Saved {
   const { series, edits } = state
   const withSeries = (patch: Partial<Series>): Saved => ({ ...state, series: { ...series, ...patch } })
   const withGame = (n: number, change: (g: Game) => Partial<Game>) =>
@@ -160,6 +171,10 @@ export function reduce(state: Saved, a: Action): Saved {
       const { pasted, ...rest } = state
       return a.undo && pasted ? { ...rest, edits: { ...edits, pools: withChanges(edits.pools, undoChanges(pasted.changes, pasted.before, edits.pools)) } } : rest
     }
+    case 'cleared': {
+      const { cleared, ...rest } = state
+      return a.undo && cleared ? { ...rest, series: cleared.before } : rest
+    }
     case 'offer':
       return state.mine || hasWork(state) ? { ...state, offer: a.plan } : { version: 2, ...a.plan, shelf: {} }
     case 'answer': {
@@ -212,6 +227,16 @@ const bansOf = (meta: Meta, game: Game) => ({ us: drafted(meta, game, 'ban', 'us
 export const lockedBefore = (meta: Meta, series: Series, n: number) =>
   series.games.slice(0, n - 1).flatMap((g) => picksOf(meta, g))
 
+/** What later games have picked already. A coach who changes an earlier draft can't pick those there any more. */
+export const pickedAfter = (meta: Meta, series: Series, n: number) => series.games.slice(n, series.bestOf).flatMap((g) => picksOf(meta, g))
+
+/** Champions that make no sense in one place of the coach's plan because of the others: picked in another game, or both picked and banned. */
+export function clashes({ wants, bestOf }: Series, game: number, kind: Kind): Set<string> {
+  const games = Object.entries(wants).filter(([g]) => +g <= bestOf)
+  return new Set(games.flatMap(([g, w]) =>
+    +g === game ? w[kind === 'pick' ? 'ban' : 'pick'] : kind === 'pick' ? [...w.pick, ...(+g > game ? w.ban : [])] : +g < game ? w.pick : []))
+}
+
 /** What both teams banned in each game before game `n`. Teams often repeat a ban. */
 export const bansBefore = (meta: Meta, series: Series, n: number) => series.games.slice(0, n - 1).map((g) => bansOf(meta, g))
 
@@ -263,7 +288,7 @@ export function follow(meta: Meta, tell: (saved: Saved) => void) {
   return () => window.removeEventListener('storage', listen)
 }
 
-export function store({ offer: _offer, pasted: _pasted, ...saved }: Saved) {
+export function store({ offer: _offer, pasted: _pasted, cleared: _cleared, ...saved }: Saved) {
   try {
     localStorage.setItem(KEY, JSON.stringify(saved))
   } catch {

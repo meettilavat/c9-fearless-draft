@@ -31,7 +31,7 @@ answer it, or makes the answer easier to believe or use. [README.md](README.md) 
 | `scouting.py` | The scouting report. It only calls something out if it's unlikely to be noise |
 | `follow.py` | Reads a match event by event, guesses each pick and ban, and plans the next game after every draft |
 | `rosters.py`, `rosters_2027.json` | This season's line-ups and new players' pools with sources, plus whatever the coach changes |
-| `backtest.py`, `evidence.py`, `parts.py`, `meetings.py`, `winners.py`, `walk.py` | Every number on the Proof page, from matches the model hadn't seen |
+| `backtest.py`, `evidence.py`, `parts.py`, `meetings.py`, `winners.py`, `walk.py` | Every number on the Proof page, each day predicted from earlier ones |
 | `demo.py` | The made-up league for the tests and examples |
 | `api.py`, `cli.py`, `mcp_server.py` | The HTTP API, the `fearless` command and the MCP server |
 | `web/src/pages/`, `web/src/parts/`, `web/src/lib/` | The React app: its pages, what they share, and everything without a screen |
@@ -55,8 +55,8 @@ answer it, or makes the answer easier to believe or use. [README.md](README.md) 
 
 - The app, its printed pages and the MCP server all get their numbers from the functions in `api.py`. Don't work out a
   number a second time.
-- The server keeps nothing about a coach. Plans, line-up changes and notes on pools stay in the browser and come along
-  with each request.
+- The server writes nothing about a coach to disk. Plans, line-up changes and notes on pools stay in the browser and
+  come along with each request.
 - `results.json`, `evidence.json` and `weights.json` are written by `fearless-backtest`, `fearless-evidence` and
   `fearless-train`, and so are the same files for the public record, which end in `_public`. Don't edit them by hand.
 - `web/dist` is committed, so the app runs without Node. After a change in `web/`, build it and keep the result.

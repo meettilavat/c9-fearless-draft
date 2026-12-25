@@ -144,6 +144,9 @@ def apply_edits(model: DraftModel, edits: Edits) -> DraftModel:
             if champ not in m.cidx and LEVELS.get(level) and pid in role_of:
                 new.setdefault(champ, set()).add(role_of[pid])
     m = m.with_champions(dict(list(new.items())[:MOST_NEW]), edits.disabled)
+    # Who plays a champion where hardly anybody does knows better than the matches.
+    m = m.with_roles((champ, role_of[pid]) for pid, levels in edits.pools.items() if pid in role_of
+                     for champ, level in levels.items() if LEVELS.get(level) and champ in m.cidx)
     pools = {}
     for pid, levels in edits.pools.items():
         swapped = pid in role_of and m.role_swap(pid, role_of[pid])

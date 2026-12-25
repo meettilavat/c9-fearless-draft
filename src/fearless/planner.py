@@ -194,7 +194,8 @@ def players(model: DraftModel, team: str) -> list[dict]:
     out = []
     for r, p in enumerate(model.pools(team, set())):
         swap = bool(p["player_id"]) and model.role_swap(p["player_id"], p["role"])
-        out.append({**p, "known": bool(known[r]), "role_swap": swap, "edited": p["player_id"] in model.edited})
+        out.append({**p, "known": bool(known[r]), "stage_games": sum(e.stage_games for e in model.pool(p["player_id"])),
+                    "role_swap": swap, "edited": p["player_id"] in model.edited})
     return out
 
 

@@ -4,7 +4,7 @@ import { load, type Edits, type Role } from './api'
 import { useApp, type BestOf } from './series'
 
 export interface Rival { id: string; name: string }
-export interface Exposure { role: Role; player: string; normal: number; lean: number } // how often they're off comfort late
+export interface Exposure { role: Role; player: string; stage_games: number; normal: number; lean: number } // how often they're off comfort late
 export interface Row {
   team: Rival
   late: number[]
@@ -66,8 +66,11 @@ export function ranked({ teams, rows }: Board): Rival[] {
   return teams.every(({ id }) => rows[id]) ? [...teams].sort((a, b) => most(b) - most(a)) : teams
 }
 
-/** Who runs out first. More than one if the simulation can't tell them apart. */
+export const SEEN = 50 // with fewer stage games than this, a player looks easy because we haven't seen what else they play
+
+/** Who runs out first. More than one if the simulation can't tell them apart, and nobody we have hardly seen. */
 export function easiest(board: Board): Exposure[] {
-  const all = ranked(board).flatMap(({ id }) => board.rows[id]?.targets.slice(0, 1) ?? [])
+  const top = ranked(board).flatMap(({ id }) => board.rows[id]?.targets.slice(0, 1) ?? []), seen = top.filter((t) => t.stage_games >= SEEN)
+  const all = seen.length ? seen : top
   return all.filter((t) => Math.round(all[0].lean * 100) - Math.round(t.lean * 100) <= 2).slice(0, 3)
 }

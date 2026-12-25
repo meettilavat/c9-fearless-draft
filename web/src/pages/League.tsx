@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Role } from '../lib/api'
-import { day, gameRange, pct, roleName } from '../lib/format'
-import { easiest, ranked, useLeague, type Board, type Exposure, type Rival } from '../lib/league'
+import { day, gameRange, pct, plural, roleName } from '../lib/format'
+import { easiest, ranked, SEEN, useLeague, type Board, type Exposure, type Rival } from '../lib/league'
 import { useApp } from '../lib/series'
 import { and, nobodyCan } from '../lib/share'
 import { vars } from '../lib/style'
@@ -102,7 +102,7 @@ function Line({ team, who, best, first, ours, note, children }: { team: Rival; w
   return (
     <tr data-first={first || undefined} data-ours={ours || undefined}>
       <th scope="row">{ours ? <>{team.name}<small>That’s us</small></> : <a href="#/scout/report" onClick={choose}>{team.name}</a>}</th>
-      <td>{who ? <><a className="who" href={ours ? '#/practice' : '#/plan'} onClick={goAfter}>{who.player}</a> <small>{roleName[who.role]}</small></> : <small>{note}</small>}</td>
+      <td>{who ? <><a className="who" href={ours ? '#/practice' : '#/plan'} onClick={goAfter}>{who.player}</a> <small>{roleName[who.role]}, {plural(who.stage_games, 'stage game')}</small></> : <small>{note}</small>}</td>
       <td>{who && <><Stroke value={who.lean} mark={who.normal} tip={`${after}\n${normally}`} /><span className="sr">{normally}</span></>}</td>
       <td>{children}</td>
     </tr>
@@ -113,10 +113,12 @@ function Fine({ board }: { board: Board }) {
   const { meta, series, edits } = useApp()
   const [any] = Object.values(board.rows)
   const unknown = board.teams.flatMap(({ id, name }) => board.rows[id]?.unknown.map((p) => `${p.player ?? 'the new player'} (${name})`) ?? [])
+  const rare = board.teams.flatMap(({ id }) => board.rows[id]?.targets.slice(0, 1) ?? []).filter((t) => t.stage_games < SEEN).map((t) => t.player)
   return (
     <p className="hint">
       <span className="screen">Click a player for the plan against them, or a team for its scouting report. </span>
       {any && `Simulated: we take one of that player’s champions ${series.bestOf === 1 ? 'and ban another' : `in every game and ban one from game ${any.late[0]} on`}. Otherwise both teams draft the way they have on stage. `}
+      {rare.length > 0 && `We’ve seen fewer than ${SEEN} stage games of ${and(rare)}, so they may know more champions than we think, and the headline doesn’t count them. `}
       A point or two is noise, and none of this says who wins. {edits.disabled && `${nobodyCan(edits.disabled)} `}
       {board.season ? `Line-ups are the ones reported for ${board.season}. ` : `Line-ups are from each team’s last match in the data, up to ${day(meta.data.to)}, so later moves are missing. `}
       {unknown.length > 0 && `Not counted, because we haven’t seen enough of them in their role: ${and(unknown)}.`}

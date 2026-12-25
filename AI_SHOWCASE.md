@@ -13,7 +13,7 @@ own work. This is what that was like, including the parts where the agent got it
 | December 24 | Claude Code in the Claude desktop app | A hard review, a fixed model, the series planner and a new app |
 | December 24 | Eight agents at once, started by Claude Code | A simulator many times faster, the Practice page, a check on real series, following a match, pasted pools and shared links, sourced pools for new players, a demo in the browser, and project files for PyCharm, Junie and Air |
 | December 25 | Ten agents at once, two of them only to find mistakes | Real teams without the licensed data, a second check on 1,160 other series, a better model, the whole league on one page, a draft room that looks ahead, and what is left of a plan when the other team sees it coming |
-| December 24 and 25 | PyCharm, WebStorm and JetBrains' HTTP Client, from the command line | Inspections of the finished code, the fixes, and a check of every endpoint |
+| December 24 and 25 | PyCharm, WebStorm and JetBrains' HTTP Client, from the command line | Inspections of the finished code, the fixes, and a check of every endpoint but the one that streams |
 
 ## 1. Fifty minutes in JetBrains Air
 
@@ -35,9 +35,9 @@ the moments that mattered, with the times from the thread's own log:
 After 11:17 it didn't need me once. What made that work was the backtest. The agent wrote it right after the model, saw
 its own model lose, and started on a better one within two minutes, without me asking.
 
-One file from that morning hasn't been touched since: `roles.py`, which works out who played which role. Everything the
-app says about a player rests on it. Three weeks later we found a public record where people had written the roles down.
-It has every one of our 1,697 games, and all 16,970 roles agree.
+One file from that morning hasn't been touched since: `roles.py`, which works out who played which role. With the
+licensed data, everything the app says about a player rests on it. Three weeks later we found a public record where
+people had written the roles down. It has every one of our 1,697 games, and all 16,970 roles agree.
 
 ## 2. What each JetBrains tool did
 
@@ -86,7 +86,7 @@ Tempting features got a quick test on real matches before they got a screen:
 
 - **A win probability.** Drafting tools love them. Adding the draft to a plain team rating moved the share of winners
   called right from 63.8% to 64.2%. We left it out and say why in the app.
-- **"Pick this side" advice.** The agent first suggested it, based on Cloud9's record of 17-6 with one setup and 15-15
+- **"Pick this side" advice.** The agent first suggested it, based on Cloud9's record of 18-6 with one setup and 16-15
   with another. Then it tested the idea on every game, found nothing reliable, and took its own advice back.
 - **Banning a target's champions from game 1.** In the simulations it did no more than starting in game 3.
 
@@ -121,9 +121,9 @@ in our documents again, from the raw rows and with its own code. The other went 
 and as somebody who had never heard of it. They found what all the builders had missed:
 
 - **A proof that was made of counting.** The Practice page said that in real matches, every champion a player adds goes
-  with 5.9 points fewer late games off comfort. The checker shuffled each player's series and got the same number.
-  Three games make a champion comfortable, so counting alone produces the effect. The claim had been in the app for a
-  day. Now it's in the list of ideas that didn't work out.
+  with 5.9 points fewer late games off comfort. The checker shuffled each player's series and got the same number. Three
+  games make a champion comfortable, so counting alone produces the effect. The claim had been in the app for an
+  evening. Now it's in the list of ideas that didn't work out.
 - **A plan nobody had played.** Every game on the sheet showed its own best picks. So a plan took Renekton in game 1,
   banned it in game 3 and took it again in game 4, against the one rule the app is about. 21 of 22 plans repeated a
   champion. Now the plan is a list, and the simulation plays exactly that list. Played that way, the order turned out
@@ -135,12 +135,13 @@ and as somebody who had never heard of it. They found what all the builders had 
 - **A pick nobody can play.** The Draft page once told our jungler to take Yuumi. It ranked what the other team wants
   together with what we want.
 
-**The same question, asked of other matches.** Until then, every result came from the matches the app was made from.
-With the public record the agent could ask again, in 1,160 series from other leagues and events, and it wrote down what
-would count before it looked. The effect was there, and weaker. The strictest part was Worlds, which began after the
-last match the app was made from. There the app expected too much, and the Proof page says so. Then the agent noticed
-that the factors behind the app's percentages had been set on months that included Worlds. It left Worlds out and
-measured everything again. No number on the page changed, but only since then has that test been as strict as we said.
+**The same question, asked of other matches.** Until then, every result came from the record the app was made with. With
+the public record the agent could ask again, in 1,160 series from other leagues, seasons and events, and it wrote down
+what would count before it looked. The effect was there, and weaker. The strictest part was Worlds, which began after
+the last match the app was made from. There the app expected too much, and the Proof page says so. Then the agent
+noticed that the factors behind the app's percentages had been set on months that included Worlds. It left Worlds out
+and fitted them again. None of them moved, and the test had never used them, but now nothing in the app was set on those
+matches.
 
 **The width nobody had looked at.** Both rounds ended with pictures of every page, 1440 and 390 pixels wide, and all of
 them were fine. Taking new ones for the README at 1200 pixels, the agent saw a page that was too wide for its window.
@@ -158,7 +159,7 @@ Leaguepedia, where volunteers write down every pro match. The two sets never mix
 weights and its own results, and a rule for agents says so.
 
 Now `uv run fearless demo` opens on Cloud9 against LYON. So does the demo in the browser, where the same Python runs
-on the visitor's own device. It needs no installation and no server, and what a visitor enters never leaves it.
+on the visitor's own device. It needs no installation and no server, and what a visitor enters stays there.
 
 ## What I'd tell another team
 
@@ -172,6 +173,6 @@ on the visitor's own device. It needs no installation and no server, and what a 
   of simulated games.
 - **Ask the same question in two places.** Parts that pass their own tests can still disagree. Comparing the app with
   the MCP server, and the browser with the server, found what no single test did.
-- **Make the claims checkable.** Two commands work out every number on the Proof page again: `uv run fearless-backtest`
-  and `uv run fearless-evidence`. On the public record anyone can run them. Nobody has to take the agent's word for it,
-  or mine.
+- **Make the claims checkable.** Two commands work out almost every number on the Proof page again:
+  `uv run fearless-backtest` and `uv run fearless-evidence`. On the public record anyone can run them. Nobody has to
+  take the agent's word for it, or mine.

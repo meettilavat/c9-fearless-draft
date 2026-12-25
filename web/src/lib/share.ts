@@ -61,7 +61,7 @@ export function ifGone(plan: PlanData, aim: Aim | null): string {
   if (!aim) return ''
   const { take, next } = plan.boards[`${aim.role}:${aim.strength}`], picks = take.flat().map(([c]) => c)
   if (picks.length < 2) return picks.length && next.length ? `If ${picks[0]} is gone, take ${either(next)}.` : ''
-  return `If a pick is gone, take the next${next.length ? `, and after the last ${and(next)}` : ''}.`
+  return `If a pick is gone, take the next${next.length ? `, and once those are gone, ${either(next)}` : ''}.`
 }
 
 // ---- in -----------------------------------------------------------------------------------------------

@@ -39,7 +39,8 @@ export function ifTheySeeIt(plan: PlanData, { role, strength, from, answered, ne
   const target = plan.targets.find((t) => t.role === role)!, planned = target[strength], [, them] = plan.teams
   const seen = `the other team sees it coming and uses its first pick on one of ${nameOf(them, role)}’s champions${plan.late.length > 1 ? ` from game ${from} on` : ''}`
   if (2 * answered >= target.normal + planned) return `Even if ${seen}, it’s still ${pct(answered)}.` // at least half of what the plan gains
-  const drops = `If ${seen}, the ${pct(planned)} drops to ${pct(answered)}.`
+  const less = Math.round(answered * 100) < Math.round(target.normal * 100) ? `, less than the ${pct(target.normal)} without a plan` : ''
+  const drops = `If ${seen}, the ${pct(planned)} drops to ${pct(answered)}${less}.`
   if (!next) return drops
   const then = gameRange(plan.late.filter((g) => g >= next.from))
   return `${drops} Then go after ${nameOf(them, next.role)}: off comfort ${pct(next.off)} of the time in ${then}, instead of ${pct(next.normal)}.`
