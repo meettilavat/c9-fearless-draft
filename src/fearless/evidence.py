@@ -584,7 +584,7 @@ def main() -> None:
             here = s.get("taken", s)
             print(f"  {name}:", here["happened"], [(b["taken"], b["happened"], b["n"]) for b in here["levels"]])
     print("  by champions taken (real, said):", [(b["taken"], b["happened"], b["said"], b["n"]) for b in main_["levels"]])
-    print("  counted, by how many champions they know:", [(p["from"], [f"{x['off'] / max(x['n'], 1):.0%} of {x['n']}" for x in p["levels"]]) for p in out["counted"]])
+    print("  counted, by how many champions they know:", [(p["from"], [f"{round(100 * x['off'] / max(x['n'], 1))}% of {x['n']}" for x in p["levels"]]) for p in out["counted"]])
     print("  by share taken (real, said):", [(f"{b['from']:.0%}+", b["happened"], b["said"], b["n"]) for b in main_["drained"]])
     for kind in ("bans", "picks"):
         print(f"{kind}, with the other kind held constant:", bans[kind], "| simulated", bans[f"{kind}_simulated"])

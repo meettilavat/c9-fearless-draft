@@ -140,7 +140,7 @@ def study(model: DraftModel, pairs: list[tuple[str, str]], best_of: int, runs: i
                 ", they do the same to us": (plan, back)}.items()}
 
         def measure(case: tuple) -> list[float]:
-            mine, theirs = (x if isinstance(x, Lean) else planner.make_lean(model, games, x) for x in case)
+            mine, theirs = (side if isinstance(side, Lean) else planner.make_lean(model, games, side) for side in case)
             sim = simulate(model, us, them, best_of, runs, seed=21, lean=mine, their_lean=theirs)
             our_off, their_off = (off_comfort(model, t, played) for t, played in zip((us, them), sim.played))
             target, rest = their_off[..., ROLES.index(a)].mean(1), [r for r in range(5) if r != ROLES.index(a)]

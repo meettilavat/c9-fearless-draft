@@ -160,12 +160,14 @@ def about_players(five: list[dict]) -> list[dict]:
             add([p], "is new to", "", f"All {n} of their stage games in the data are at {role}. Expect a pool nobody has seen.")
         else:
             settled.append(p)
-    if thin := sorted((p for p in settled if p["known"] and p["depth"] <= THIN), key=lambda p: p["depth"]):
+    thin = sorted((p for p in settled if p["known"] and p["depth"] <= THIN), key=lambda p: p["depth"])
+    if thin:
         n = thin[0]["depth"]
         sizes = ", ".join(f"{p['player']} {p['depth']}" for p in thin)
         add(thin, "has a thin pool at", "have thin pools", f"Champions with three or more stage games: {sizes}." if thin[1:]
             else f"Only {n} champion{'s' * (n > 1)} with three or more stage games.")
-    if unknown := [p for p in settled if not p["known"]]:
+    unknown = [p for p in settled if not p["known"]]
+    if unknown:
         add(unknown, "is an unknown at", "are unknowns", "Fewer than three stage games on any champion in the data.")
     return out
 
