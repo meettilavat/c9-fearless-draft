@@ -1,10 +1,12 @@
 """Check the model against real drafts it had not seen.
 
 Everything here is walk-forward: for each match day the model only knows earlier games, and the feature weights were
-trained on 2025. The answers are written to results.json, which the app shows on its Proof page:
+trained on the second half of 2025. The answers are written to results.json, or to results_public.json when the matches
+come from the public record. The app shows them on its Proof page:
 
 1. Draft actions. For every real pick and ban, where did the champion they chose land in the model's ranking?
-   Baseline: the most popular champions of the last weeks that are still available.
+   Two simple guesses to compare with: the most popular champions of the last weeks that are still available
+   (`popular`), and the same without those whose usual role is filled (`popular_open`).
 2. Series plans. Simulate each real series before it starts: when we say a player will be off their comfort
    champions in game 4 with 40% probability, does that happen about 40% of the time?
 3. The idea behind the plan. In real series, are players off comfort more often once more of their pool is gone?
@@ -24,19 +26,22 @@ from datetime import datetime, timezone
 import numpy as np
 
 from . import draft as dm
-from .config import DEMO, RESULTS_PATH, ROLES
+from .config import DEMO, ROLES, shipped
 from .planner import RUNS
 from .simulate import comfort_left, off_comfort, simulate
 from .train import fit_temperature
-from .data import get_store
+from .data import get_store, other
 from .walk import map_days
 from .winners import study
+
+
+WHO = ("model", "popular", "popular_open")
 
 
 # ---- 1. draft actions ----------------------------------------------------------------------------
 def day_actions(store, day: datetime, games: list) -> list[dict]:
     model = dm.DraftModel(store, as_of=day)
-    popular = np.argsort(-model.presence, kind="stable")
+    popular, usual_role = np.argsort(-model.presence, kind="stable"), model.role_dist.argmax(0)
     rows = []
     for g in games:
         locks, bans = dm.fearless_locks_before(store, g), dm.bans_before(store, g)
@@ -50,15 +55,18 @@ def day_actions(store, day: datetime, games: list) -> list[dict]:
                 rank = int((z > z[y]).sum()) + 1
             else:
                 y, z, rank = None, None, 999  # never seen on stage before: a miss
-            blocked = state.unavailable()
-            base = [model.champions[i] for i in popular if model.champions[i] not in blocked]
-            rows.append({"day": day, "league": g.league, "game": g.number, "first": g.first_side, "action": action,
-                         "rank": rank, "base": base.index(d.champion) + 1 if d.champion in base else 999,
-                         "z": None if z is None else z.astype(np.float32), "y": y})
+            blocked, side = state.unavailable(), state.next_turn()[1]
+            # Whoever would play it: the team that picks, or the team it's banned against.
+            open_ = dm.OPEN_ROLES[model._open(state, side if action == "pick" else other(side))]
+            free = [i for i in popular if model.champions[i] not in blocked]
+            guesses = {"popular": free, "popular_open": [i for i in free if open_[usual_role[i]]]}
+            places = {k: next((n for n, i in enumerate(guess, 1) if model.champions[i] == d.champion), 999) for k, guess in guesses.items()}
+            rows.append({"day": day, "league": g.league, "game": g.number, "stage": state.stage, "first": g.first_side, "action": action,
+                         "model": rank, **places, "z": None if z is None else z.astype(np.float32), "y": y})
     return rows
 
 
-def rates(rows: list[dict], key: str = "rank") -> dict:
+def rates(rows: list[dict], key: str) -> dict:
     n = len(rows) or 1
     return {"n": len(rows), **{f"top{k}": round(sum(r[key] <= k for r in rows) / n, 4) for k in (1, 3, 5, 10)}}
 
@@ -67,8 +75,7 @@ def by(rows: list[dict], key) -> dict:
     groups = defaultdict(list)
     for r in rows:
         groups[key(r)].append(r)
-    return {k: {a: {"model": rates([r for r in v if r["action"] == a]),
-                    "popular": rates([r for r in v if r["action"] == a], "base")} for a in ("pick", "ban")}
+    return {k: {a: {who: rates([r for r in v if r["action"] == a], who) for who in WHO} for a in ("pick", "ban")}
             for k, v in sorted(groups.items())}
 
 
@@ -83,14 +90,20 @@ def reliability(pairs: np.ndarray, edges: tuple[float, ...]) -> list[dict]:
     return out
 
 
-def top5_pairs(rows: list[dict], heat: dict[str, float]) -> np.ndarray:
+def heats(rows: list[dict]) -> dict[str, list[float]]:
+    """The factors for the percentages of picks and bans: for the first game of a series, the second and all later ones."""
+    return {a: [fit_temperature([(r["z"], r["y"]) for r in rows if (r["action"], r["stage"]) == (a, stage) and r["z"] is not None])
+                for stage in range(3)] for a in ("pick", "ban")}
+
+
+def top5_pairs(rows: list[dict], heat: dict[str, list[float]]) -> np.ndarray:
     pairs = []
     for r in rows:
         if r["z"] is not None:
-            p = np.exp((r["z"] - r["z"].max()) / heat[r["action"]])
+            p = np.exp((r["z"] - r["z"].max()) / heat[r["action"]][r["stage"]])
             p /= p.sum()
             pairs += [(p[i], i == r["y"]) for i in np.argsort(-p)[:5]]
-    return np.array(pairs, float)
+    return np.array(pairs, float).reshape(-1, 2)
 
 
 # ---- 2. series plans -----------------------------------------------------------------------------
@@ -174,16 +187,14 @@ def run(since: str = "2026-01-01") -> dict:
     rows = map_days(day_actions, start)
     print(f"{len(rows)} draft actions ({time.time() - t0:.0f}s)", flush=True)
 
-    # Percentages: fit the softening factor on the first half of the season and check it on the second half.
+    # Percentages: fit the factors on the first half of the season and check them on the second half.
     days = sorted({r["day"] for r in rows})
     early = [r for r in rows if r["day"] < days[len(days) // 2]]
     late = [r for r in rows if r["day"] >= days[len(days) // 2]]
-    edges = (.02, .05, .1, .15, .2, .3, 1.01)
+    first_half, season = heats(early), heats(rows)
 
-    def heat(rs):
-        return {a: fit_temperature([(r["z"], r["y"]) for r in rs if r["action"] == a and r["z"] is not None])
-                for a in ("pick", "ban")}
-    first_half, season = heat(early), heat(rows)
+    def shown(rs, heat):
+        return reliability(top5_pairs(rs, heat), (.02, .05, .1, .15, .2, .3, .4, 1.01))
 
     player_games = map_days(day_series, start)
     series, drain = series_summary(player_games), drain_summary(player_games)
@@ -196,8 +207,9 @@ def run(since: str = "2026-01-01") -> dict:
         "by_league": by(rows, lambda r: r["league"]), "by_first": by(rows, lambda r: r["first"]),
         "by_month": by(rows, lambda r: r["day"].strftime("%Y-%m")),
         "by_game_number": by(rows, lambda r: str(r["game"]) if r["game"] < 3 else "3+"),
-        "percentages": {"raw": reliability(top5_pairs(late, {"pick": 1.0, "ban": 1.0}), edges),
-                        "corrected": reliability(top5_pairs(late, first_half), edges),
+        "percentages": {"raw": shown(late, {"pick": [1.0] * 3, "ban": [1.0] * 3}), "corrected": shown(late, first_half),
+                        "by_game_number": {a: {name: shown([r for r in late if (r["action"], r["stage"]) == (a, stage)], first_half)
+                                               for stage, name in enumerate(("1", "2", "3+"))} for a in ("pick", "ban")},
                         "factor_first_half": first_half, "factor": season},
         "series": series, "drain": drain, "winners": study(get_store(), since),
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -211,14 +223,16 @@ def main() -> None:
     out = run(args.start)
     series, drain, shown = out["series"], out["drain"], out["percentages"]
     for a in ("pick", "ban"):
-        for who in ("model", "popular"):
+        for who in WHO:
             r = out["actions"][a][who]
-            print(f"{a:<5}{who:<9} n={r['n']:<6}" + " ".join(f"top{k}={r[f'top{k}']:.1%}" for k in (1, 3, 5, 10)))
+            print(f"{a:<5}{who:<13} n={r['n']:<6}" + " ".join(f"top{k}={r[f'top{k}']:.1%}" for k in (1, 3, 5, 10)))
     for number, r in out["by_game_number"].items():
         print(f"game {number:<3}", *(f"{a}s n={r[a]['model']['n']} top5={r[a]['model']['top5']:.1%} "
-                                     f"(popular {r[a]['popular']['top5']:.1%})" for a in r))
+                                     f"(popular {r[a]['popular_open']['top5']:.1%})" for a in r))
     print("percentages, second half: raw", [(b["said"], b["happened"]) for b in shown["raw"]])
     print("                    corrected", [(b["said"], b["happened"]) for b in shown["corrected"]], shown["factor_first_half"], shown["factor"])
+    for a, games in shown["by_game_number"].items():
+        print(*(f"  {a}s in game {n}: {[(b['said'], b['happened'], b['n']) for b in bins]}" for n, bins in games.items()), sep="\n")
     print("series plans:", {k: v for k, v in series.items() if k not in ("by_game", "reliability")})
     print("  by game  ", [(b["game"], b["said"], b["happened"], b["n"]) for b in series["by_game"]])
     print("  said/got ", [(b["said"], b["happened"], b["n"]) for b in series["reliability"]])
@@ -227,11 +241,12 @@ def main() -> None:
     if DEMO:
         print("These matches are made up, so the published results and the model stay as they are.")
         return
-    RESULTS_PATH.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    path = shipped("results")
+    path.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     weights = dm.load_weights()
     weights["temperature"] = shown["factor"]
     dm.WEIGHTS_PATH.write_text(json.dumps(weights, indent=2) + "\n")
-    print(f"Wrote {RESULTS_PATH}")
+    print(f"Wrote {path}")
 
 
 if __name__ == "__main__":

@@ -1,47 +1,47 @@
 {
   "trained_on": {
-    "start": "2025-03-01",
+    "start": "2025-07-01",
     "end": "2026-01-01",
     "examples": {
-      "pick": 9838,
-      "ban": 9852
+      "pick": 4360,
+      "ban": 4367
     }
   },
   "pick": {
-    "meta_short": 1.5558,
-    "meta_long": -0.6024,
-    "meta_pick_short": -0.0681,
-    "team_pick": 0.0861,
-    "team_first_pick": 0.181,
-    "player_share": 0.0216,
-    "player_games": 0.316,
-    "role_fit": 0.5885,
-    "opp_threat": -0.0387,
-    "patch_new": -0.5446,
-    "patch_presence": 0.143,
-    "slot_affinity": 0.7565,
-    "series_own_ban": 0.5206,
-    "series_opp_ban": 0.487
+    "meta_short": 0.6284,
+    "meta_long": 0.1608,
+    "meta_pick_short": 0.2835,
+    "team_habit": 0.3749,
+    "team_first_pick": 0.0896,
+    "player_habit": 0.4167,
+    "role_fit": 0.7191,
+    "slot_affinity": 0.7303,
+    "series_own_ban": 0.3537,
+    "series_opp_ban": 0.2825
   },
   "ban": {
-    "meta_short": 1.8558,
-    "meta_long": -1.3102,
-    "meta_ban_short": 0.0042,
-    "team_ban": 0.1318,
-    "target_team_pick": 0.1387,
-    "target_player_share": 0.0771,
-    "target_player_games": 0.2947,
-    "target_role_fit": 0.557,
-    "banned_vs_target": 0.1482,
-    "phase2_target_share": -0.0933,
-    "own_player_share": -0.0856,
-    "patch_presence": 0.107,
-    "slot_affinity": 0.7413,
-    "series_own_ban": 1.149,
-    "series_opp_ban": 0.4576
+    "meta_short": 1.1119,
+    "meta_long": -0.1488,
+    "team_habit": 0.407,
+    "target_habit": 0.48,
+    "banned_vs_target": 0.4842,
+    "target_player_habit": 0.4251,
+    "target_role_fit": 0.6002,
+    "own_player_habit": -0.1814,
+    "slot_affinity": 0.5965,
+    "series_own_ban": 0.8151,
+    "series_opp_ban": 0.2695
   },
   "temperature": {
-    "pick": 1.15,
-    "ban": 1.15
+    "pick": [
+      1.15,
+      1.2,
+      1.4
+    ],
+    "ban": [
+      1.0,
+      1.05,
+      1.25
+    ]
   }
 }

@@ -5,8 +5,12 @@ Training examples are built walk-forward: for each day in the training window, s
 which one did they choose?"). The model is a conditional logit, so the loss is convex and Newton's method finds the
 single best set of weights in a few seconds.
 
-Run:  uv run fearless-train  [--start 2025-03-01 --end 2026-01-01]
-Writes src/fearless/weights.json (a few coefficients: no GRID data in it).
+The matches start in January 2025 and the window in July: with only a few weeks of history the habits of players look
+less telling than they are, and their weight would come out too low.
+
+Run:  uv run fearless-train  [--start 2025-07-01 --end 2026-01-01]
+Writes src/fearless/weights.json, or weights_public.json when the matches come from the public record. Each source has
+its own weights: a few coefficients, with no match data in them.
 """
 from __future__ import annotations
 
@@ -24,7 +28,7 @@ Example = tuple[np.ndarray, int]  # (features of every available champion, index
 
 
 def day_examples(store, day: datetime, games: list) -> list[tuple[str, np.ndarray, int]]:
-    model = dm.DraftModel(store, as_of=day)
+    model = dm.DraftModel(store, as_of=day, weights={"pick": {}, "ban": {}})  # a new source has none to load yet
     out = []
     for g in games:
         locks, bans = dm.fearless_locks_before(store, g), dm.bans_before(store, g)
@@ -88,12 +92,12 @@ def fit_temperature(scores: list[tuple[np.ndarray, int]]) -> float:
             total += np.log(np.exp(softer).sum()) - softer[y]
         return total
     grid = np.arange(0.8, 1.61, 0.05)
-    return round(float(grid[int(np.argmin([nll(t) for t in grid]))]), 2)
+    return round(float(grid[int(np.argmin([nll(t) for t in grid]))]), 2) if scores else 1.0
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Train draft-model weights")
-    ap.add_argument("--start", default="2025-03-01")
+    ap.add_argument("--start", default="2025-07-01")
     ap.add_argument("--end", default="2026-01-01")
     args = ap.parse_args()
     start, end = (datetime.fromisoformat(x).replace(tzinfo=timezone.utc) for x in (args.start, args.end))
