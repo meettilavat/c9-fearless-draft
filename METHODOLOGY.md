@@ -422,7 +422,7 @@ About what it does to a player, and to the result:
 - **A bigger number for the opponent's picks.** Our first version of that check said 7.3 points instead of 4.8. Pools
   grow as the data goes on, and in a small pool every lost champion is a big share while being off comfort is common
   anyway. At equal pool size a third of the effect was gone.
-- **Proof that a new champion helps.** We published one for a day: each champion a player added went with 5.9 points
+- **Proof that a new champion helps.** The app showed one for a day: each champion a player added went with 5.9 points
   fewer late games off comfort. But three games make a champion comfortable, so the counting alone produces that. With
   each player's series shuffled the effect is the same, and in our made-up league, where nobody learns anything, it's 7
   points. Practice therefore rests on the simulation alone.

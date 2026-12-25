@@ -12,7 +12,8 @@ own work. This is what that was like, including the parts where the agent got it
 | December 3 | JetBrains Air in PyCharm, with Claude as the agent | The data pipeline, role inference, the backtest, the first draft model and a first app |
 | December 24 | Claude Code in the Claude desktop app | A hard review, a fixed model, the series planner and a new app |
 | December 24 | Eight agents at once, started by Claude Code | A simulator many times faster, the Practice page, a check on real series, following a match, pasted pools and shared links, sourced pools for new players, a demo in the browser, and project files for PyCharm, Junie and Air |
-| December 24 | PyCharm, WebStorm and JetBrains' HTTP Client, from the command line | Inspections of the finished code, the fixes, and a check of every endpoint |
+| December 25 | Ten agents at once, two of them only to find mistakes | Real teams without the licensed data, a second check on 1,160 other series, a better model, the whole league on one page, a draft room that looks ahead, and what is left of a plan when the other team sees it coming |
+| December 24 and 25 | PyCharm, WebStorm and JetBrains' HTTP Client, from the command line | Inspections of the finished code, the fixes, and a check of every endpoint |
 
 ## 1. Fifty minutes in JetBrains Air
 
@@ -34,7 +35,33 @@ the moments that mattered, with the times from the thread's own log:
 After 11:17 it didn't need me once. What made that work was the backtest. The agent wrote it right after the model, saw
 its own model lose, and started on a better one within two minutes, without me asking.
 
-## 2. A good-looking number hid a wrong rule
+One file from that morning hasn't been touched since: `roles.py`, which works out who played which role. Everything the
+app says about a player rests on it. Three weeks later we found a public record where people had written the roles down.
+It has every one of our 1,697 games, and all 16,970 roles agree.
+
+## 2. What each JetBrains tool did
+
+- **JetBrains Air** did the first build: the data pipeline, role inference, the backtest, the first model and the first
+  app, in one thread and under an hour.
+- **PyCharm** is where the project opens. 15 shared run configurations start the app, the data setup, the backtest, the
+  training, the tests, the builds and the dev servers, so nobody has to remember a command. Two data sources, one for
+  each set of matches, and a file of scouting queries let a coach's analyst ask something the app doesn't answer.
+- **PyCharm's and WebStorm's inspections** checked the code three times, run from the command line by the agent: when
+  the new app was finished, and after each round of agents had been merged. PyCharm found four values that might not
+  exist by the time something reads them, a variable and an import nobody used and two parameters nothing read. WebStorm
+  found seven places where several actions were squeezed into one expression. Tests had passed over all of them, and all
+  of them are fixed. The third run found nothing new.
+- **Qodana** repeats PyCharm's checks on GitHub after every push. The first run went through 115 checks and found no
+  errors or warnings, only 27 remarks on style.
+- **JetBrains' HTTP Client** sends the running app the questions the web app asks it, 20 requests with 21 checks on the
+  answers. All of them pass, on the public record and on the licensed matches. GitHub repeats them on Linux after every
+  push.
+- **Junie and Air** get a head start: the repository tells an agent how the project works, what the data licence forbids
+  and how to check its own work. It also comes with an MCP server, set up for Junie and for Air's cloud tasks. An agent
+  that is asked whom we can run out of champions gets the same answer as a coach on the Plan page. Claude wrote these
+  files in its own app.
+
+## 3. A good-looking number hid a wrong rule
 
 The first version had tests, a backtest on 439 unseen games and a result it could be proud of: the real pick was in the
 model's top five 39.9% of the time, against 32.4% for a list of popular champions.
@@ -53,7 +80,7 @@ from the feed brought the total to 49.8% without retraining anything.
 **What I took from it:** ask the agent to attack the work, not to extend it. Count the exceptions, and split every
 average before trusting it.
 
-## 3. Experiments were cheap enough to kill our own ideas
+## 4. Experiments were cheap enough to kill our own ideas
 
 Tempting features got a quick test on real matches before they got a screen:
 
@@ -67,16 +94,6 @@ One idea survived, and it became the product. In 136 real series, the more of a 
 often they ended up on something they'd barely played: 29% of the time with the pool almost untouched, 58% once most
 of it was gone.
 
-## 4. It tested its own screens, and that's where most bugs were
-
-The agent drove the finished app in a real browser, went through all 44 opponents on the three main pages, played full
-drafts with the keyboard, and looked at the pictures. Unit tests would have missed all of these:
-
-- A champion the coach put in the plan was picked in under 1% of simulated games if it was unpopular. The page looked
-  right and the plan meant nothing. Now it's about 98% in game 1.
-- One scouting report said a team "saves their last pick for bot" when bot got 17% of last picks, tied for the fewest.
-- On made-up data, the Proof page's headline contradicted its own chart.
-
 ## 5. Eight agents at once, and what only the merge found
 
 With the new app finished, I gave one more instruction: "look at this project and think on what we could improve
@@ -88,50 +105,60 @@ was doubtful.
 Every track passed its own tests. What was still wrong only showed when the parts met:
 
 - **Two answers to one question.** Asked what to take in game 1, the new MCP server named the champions we'd most often
-  end up with, and the page the ones that hurt the most. One said 62% where the other said 63%, because one rounded a
-  half down. The Draft page remembered earlier bans, and the page that follows a match didn't.
+  end up with, and the page the ones that hurt the most. The Draft page remembered earlier bans, and the page that
+  follows a match didn't.
 - **A check that checked nothing.** A first round of screenshots found every page in order. All of them showed the same
   page, because the shell had rewritten the addresses. The script now fails if the wrong page is showing.
 - **A crash on day one.** The agent asked two copies of the server the same questions, to see if the answers matched.
   One question crashed both: the first series in the data, with nothing before it to go by. Two teams that met on that
   day could bring down a page with ordinary clicks.
 
-The number that changed most was the agent's own. Before the split it had measured that every ten points of a pool taken
-by the other team go with 7.3 points more games off comfort. The agent on that track compared players with pools of the
-same size, tried champions that shouldn't matter, and got 4.7. The app shows the smaller number.
+## 6. Ten more, and two of them only looked for mistakes
 
-## 6. The data licence shaped the design
+When that was done, I asked the agent to look again at what could be better. This time it named ten tracks. Seven agents
+built things and one tried out a voice for the film. The last two weren't allowed to build. One worked out every claim
+in our documents again, from the raw rows and with its own code. The other went through the app as a judge, as a coach
+and as somebody who had never heard of it. They found what all the builders had missed:
+
+- **A proof that was made of counting.** The Practice page said that in real matches, every champion a player adds goes
+  with 5.9 points fewer late games off comfort. The checker shuffled each player's series and got the same number.
+  Three games make a champion comfortable, so counting alone produces the effect. The claim had been in the app for a
+  day. Now it's in the list of ideas that didn't work out.
+- **A plan nobody had played.** Every game on the sheet showed its own best picks. So a plan took Renekton in game 1,
+  banned it in game 3 and took it again in game 4, against the one rule the app is about. 21 of 22 plans repeated a
+  champion. Now the plan is a list, and the simulation plays exactly that list. Played that way, the order turned out
+  to matter: the target is off comfort in 67% of late games with the app's order and in 58% with a random one, where
+  drafting as usual gives 42%.
+- **Replays that knew the future.** Nine series were scheduled for midnight and began a little earlier. For those the
+  app had already learned from the games it was guessing. The real choice was among its first five guesses 79% of the
+  time there, instead of 51%.
+- **A pick nobody can play.** The Draft page once told our jungler to take Yuumi. It ranked what the other team wants
+  together with what we want.
+
+**The same question, asked of other matches.** Until then, every result came from the matches the app was made from.
+With the public record the agent could ask again, in 1,160 series from other leagues and events, and it wrote down what
+would count before it looked. The effect was there, and weaker. The strictest part was Worlds, which began after the
+last match the app was made from. There the app expected too much, and the Proof page says so. Then the agent noticed
+that the factors behind the app's percentages had been set on months that included Worlds. It left Worlds out and
+measured everything again. No number on the page changed, but only since then has that test been as strict as we said.
+
+**The width nobody had looked at.** Both rounds ended with pictures of every page, 1440 and 390 pixels wide, and all of
+them were fine. Taking new ones for the README at 1200 pixels, the agent saw a page that was too wide for its window.
+Between 1081 and 1264 pixels, a tablet on its side or a window that isn't maximised, every page scrolled sideways. The
+agent fixed that, measured all pages at 22 widths, and added a third width to the rules for the next agent.
+
+## 7. The data licence shaped the design
 
 In the Air thread I asked whether a cloud GPU subscription would help. The agent said no: the model doesn't need it, and
 the licence doesn't allow uploading the match data anywhere.
 
-It can't be committed or hosted either, so there was no obvious way for a judge to try the app without it. The agent
-wrote a generator for a made-up league instead. `uv run fearless demo` starts the whole app without a single real
-match, and the same league runs the tests. The Proof page always shows the real, aggregated results.
+It can't be committed or hosted either, so at first there was no way for a judge to try the app on real teams. The agent
+wrote a generator for a made-up league, which still runs the tests. Then it found a source that may be shared:
+Leaguepedia, where volunteers write down every pro match. The two sets never mix. Each has its own index, its own model
+weights and its own results, and a rule for agents says so.
 
-Later, one of the eight agents got the same Python code to run in a web page. So the demo needs no installation and no
-server either, and what a visitor enters never leaves their device.
-
-## 7. What each JetBrains tool did
-
-- **JetBrains Air** did the first build: the data pipeline, role inference, the backtest, the first model and the first
-  app, in one thread and under an hour.
-- **PyCharm** is where the project opens. 15 shared run configurations start the app, the demo, the data setup, the
-  backtest, the training, the tests, the builds and the web server, so nobody has to remember a command. Two data sources
-  and a file of scouting queries let a coach's analyst ask the match index something the app doesn't answer.
-- **PyCharm's and WebStorm's inspections** checked the code twice, run from the command line by the agent: once when the
-  new app was finished, and again after the eight agents' work had been merged. PyCharm found four values that might not
-  exist by the time something reads them, a variable and an import nobody used and two parameters nothing read. WebStorm
-  found seven places where several actions were squeezed into one expression. Tests had passed over all of them, and all
-  of them are fixed. PyCharm's check ran without numpy's type definitions. With them, a single file took it minutes.
-- **Qodana** repeats PyCharm's checks on GitHub after every push. The first run went through 115 checks and found no
-  errors or warnings, only 27 remarks on style.
-- **JetBrains' HTTP Client** sends the running app the questions the web app asks it, 14 requests with 15 checks on the
-  answers. All of them pass, on the made-up league and on real matches. GitHub repeats them on Linux after every push.
-- **Junie and Air** get a head start: the repository tells an agent how the project works, what the data licence forbids
-  and how to check its own work. It also comes with an MCP server, set up for Junie and for Air's cloud tasks. An agent
-  that is asked whom we can run out of champions gets the same answer as a coach on the Plan page. Claude wrote these
-  files in its own app.
+Now `uv run fearless demo` opens on Cloud9 against LYON. So does the demo in the browser, where the same Python runs
+on the visitor's own device. It needs no installation and no server, and what a visitor enters never leaves it.
 
 ## What I'd tell another team
 
@@ -139,9 +166,12 @@ server either, and what a visitor enters never leaves their device.
   prompt.
 - **Then attack the measurement.** The worst mistake here sat behind a number that looked fine, and behind a check that
   only showed the most common answer.
-- **Use the thing.** The tests passed while unpopular champions in the coach's plan were being ignored.
-- **Ask the same question in two places.** Parts that pass their own tests can still disagree. Comparing the app with the
-  MCP server, and the browser with the server, found more than any single test did.
-- **Make the claims checkable.** With the match data, two commands work out every number on the Proof page again:
-  `uv run fearless-backtest` and `uv run fearless-evidence`. Nobody has to take the agent's word for it, or mine.
-
+- **Give one agent the job of proving you wrong.** Hand it the claims and the raw data, not your explanation, and don't
+  let it build. No test we had could have found what it found.
+- **Use the thing.** The tests passed while unpopular champions that a coach had put in the plan were picked in under 1%
+  of simulated games.
+- **Ask the same question in two places.** Parts that pass their own tests can still disagree. Comparing the app with
+  the MCP server, and the browser with the server, found what no single test did.
+- **Make the claims checkable.** Two commands work out every number on the Proof page again: `uv run fearless-backtest`
+  and `uv run fearless-evidence`. On the public record anyone can run them. Nobody has to take the agent's word for it,
+  or mine.
