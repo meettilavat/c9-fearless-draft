@@ -12,11 +12,30 @@ answer it, or makes the answer easier to believe or use. [README.md](README.md) 
 - **The GRID data** is licensed and lives outside this repository (`STL_DATA_DIR`, by default
   `../stl-hackathon-2026-grid-starter`). What the app builds from it goes to `data/`, which git ignores. Don't commit,
   upload or copy either one, and don't put rows of it in a file that git tracks.
-- No table, model or result has games of both. Comparing their totals is fine, and so are charts and screenshots. Look at
-  `git status` before you propose a commit.
+- No table, model or result has games of both. Comparing their totals is fine, and so are charts and screenshots. Look
+  at `git status` before you propose a commit.
 - Tests and examples use the made-up league from `demo.py`, never a real player's numbers. Only the tests of the shipped
   file look at real matches.
 - Leave `LICENSE` as it is.
+
+## What each part does
+
+| Part | What it does |
+|---|---|
+| `leaguepedia.py`, `index.py`, `roles.py` | Turn the public record or the GRID feeds into a local SQLite file, including who played which role |
+| `data.py`, `config.py` | The matches in memory, and where they come from |
+| `draft.py`, `train.py` | The draft model: how likely each available champion is to be picked or banned next, with 21 weights a person can read |
+| `simulate.py`, `planner.py` | Play out the whole series for every way we could target them, and turn the best one into a plan |
+| `counter.py`, `lookahead.py` | What is left of a plan if they see it coming, and what one pick or ban does to the rest of the series |
+| `practice.py`, `league.py` | What each of our players should learn, and where every team in the league would break |
+| `scouting.py` | The scouting report. It only calls something out if it's unlikely to be noise |
+| `follow.py` | Reads a match event by event, guesses each pick and ban, and plans the next game after every draft |
+| `rosters.py`, `rosters_2027.json` | This season's line-ups and new players' pools with sources, plus whatever the coach changes |
+| `backtest.py`, `evidence.py`, `parts.py`, `meetings.py`, `winners.py`, `walk.py` | Every number on the Proof page, from matches the model hadn't seen |
+| `demo.py` | The made-up league for the tests and examples |
+| `api.py`, `cli.py`, `mcp_server.py` | The HTTP API, the `fearless` command and the MCP server |
+| `web/src/pages/`, `web/src/parts/`, `web/src/lib/` | The React app: its pages, what they share, and everything without a screen |
+| `web/src/demo/`, `web/scripts/` | The demo in the browser: the same Python in a web worker, through Pyodide |
 
 ## Commands
 
@@ -34,12 +53,12 @@ answer it, or makes the answer easier to believe or use. [README.md](README.md) 
 
 ## Before you change something
 
-- "How it's built" in the README says what each module does. The app, its printed pages and the MCP server all get their
-  numbers from the functions in `api.py`. Don't work out a number a second time.
+- The app, its printed pages and the MCP server all get their numbers from the functions in `api.py`. Don't work out a
+  number a second time.
 - The server keeps nothing about a coach. Plans, line-up changes and notes on pools stay in the browser and come along
   with each request.
 - `results.json`, `evidence.json` and `weights.json` are written by `fearless-backtest`, `fearless-evidence` and
-  `fearless-train`. Don't edit them by hand.
+  `fearless-train`, and so are the same files for the public record, which end in `_public`. Don't edit them by hand.
 - `web/dist` is committed, so the app runs without Node. After a change in `web/`, build it and keep the result.
 - The browser demo runs the same Python on the visitor's device, without a server and without threads. The only packages
   there are numpy and FastAPI, so `api.py` and what it imports can't need more. See `web/src/demo/bridge.py`.
@@ -51,7 +70,7 @@ answer it, or makes the answer easier to believe or use. [README.md](README.md) 
 ## Before you call it done
 
 - `uv run pytest` passes. A fix comes with a test that failed without it.
-- For the web app: lint, tests and build pass, and you looked at the page 1440 and 390 pixels wide.
+- For the web app: lint, tests and build pass, and you looked at the page 1440, 1200 and 390 pixels wide.
 - Say what you didn't check.
 
 ## Ask Fearless itself

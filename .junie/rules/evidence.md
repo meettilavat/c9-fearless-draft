@@ -17,9 +17,10 @@ Coaches decide things with these numbers, so each one says what it is and has be
 
 This covers `index.py`, `roles.py`, `draft.py`, `train.py`, `simulate.py`, `planner.py` and `scouting.py`.
 
-- Only learn from the past. The weights come from 2025, and every check in 2026 uses earlier days only.
+- Only learn from the past. The weights come from 2025, and every check in 2026 uses earlier days only. The factors for
+  the percentages stop before Worlds, so that Worlds stays a test.
 - Run `uv run fearless-backtest` and `uv run fearless-evidence` before and after, and compare `results.json` and
-  `evidence.json`. They need the match data. If you don't have it, say that the change isn't checked.
+  `evidence.json`, or the files that end in `_public`. Without the licensed data they run on the public record.
 - If a result moves, the README, METHODOLOGY.md and the Proof page have to say the same thing again.
 - Split an average before you trust it: by league, side, pick order and game number. An average once hid that red
   picks first in more than half of the 2026 games.
