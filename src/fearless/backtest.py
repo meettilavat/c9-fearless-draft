@@ -61,7 +61,7 @@ def day_actions(store, day: datetime, games: list) -> list[dict]:
             free = [i for i in popular if model.champions[i] not in blocked]
             guesses = {"popular": free, "popular_open": [i for i in free if open_[usual_role[i]]]}
             places = {k: next((n for n, i in enumerate(guess, 1) if model.champions[i] == d.champion), 999) for k, guess in guesses.items()}
-            rows.append({"day": day, "league": g.league, "game": g.number, "first": g.first_side, "action": action,
+            rows.append({"day": day, "league": g.league, "game": g.number, "stage": state.stage, "first": g.first_side, "action": action,
                          "model": rank, **places, "z": None if z is None else z.astype(np.float32), "y": y})
     return rows
 
@@ -90,14 +90,20 @@ def reliability(pairs: np.ndarray, edges: tuple[float, ...]) -> list[dict]:
     return out
 
 
-def top5_pairs(rows: list[dict], heat: dict[str, float]) -> np.ndarray:
+def heats(rows: list[dict]) -> dict[str, list[float]]:
+    """The factors for the percentages of picks and bans: for the first game of a series, the second and all later ones."""
+    return {a: [fit_temperature([(r["z"], r["y"]) for r in rows if (r["action"], r["stage"]) == (a, stage) and r["z"] is not None])
+                for stage in range(3)] for a in ("pick", "ban")}
+
+
+def top5_pairs(rows: list[dict], heat: dict[str, list[float]]) -> np.ndarray:
     pairs = []
     for r in rows:
         if r["z"] is not None:
-            p = np.exp((r["z"] - r["z"].max()) / heat[r["action"]])
+            p = np.exp((r["z"] - r["z"].max()) / heat[r["action"]][r["stage"]])
             p /= p.sum()
             pairs += [(p[i], i == r["y"]) for i in np.argsort(-p)[:5]]
-    return np.array(pairs, float)
+    return np.array(pairs, float).reshape(-1, 2)
 
 
 # ---- 2. series plans -----------------------------------------------------------------------------
@@ -181,16 +187,14 @@ def run(since: str = "2026-01-01") -> dict:
     rows = map_days(day_actions, start)
     print(f"{len(rows)} draft actions ({time.time() - t0:.0f}s)", flush=True)
 
-    # Percentages: fit the softening factor on the first half of the season and check it on the second half.
+    # Percentages: fit the factors on the first half of the season and check them on the second half.
     days = sorted({r["day"] for r in rows})
     early = [r for r in rows if r["day"] < days[len(days) // 2]]
     late = [r for r in rows if r["day"] >= days[len(days) // 2]]
-    edges = (.02, .05, .1, .15, .2, .3, 1.01)
+    first_half, season = heats(early), heats(rows)
 
-    def heat(rs):
-        return {a: fit_temperature([(r["z"], r["y"]) for r in rs if r["action"] == a and r["z"] is not None])
-                for a in ("pick", "ban")}
-    first_half, season = heat(early), heat(rows)
+    def shown(rs, heat):
+        return reliability(top5_pairs(rs, heat), (.02, .05, .1, .15, .2, .3, .4, 1.01))
 
     player_games = map_days(day_series, start)
     series, drain = series_summary(player_games), drain_summary(player_games)
@@ -203,8 +207,9 @@ def run(since: str = "2026-01-01") -> dict:
         "by_league": by(rows, lambda r: r["league"]), "by_first": by(rows, lambda r: r["first"]),
         "by_month": by(rows, lambda r: r["day"].strftime("%Y-%m")),
         "by_game_number": by(rows, lambda r: str(r["game"]) if r["game"] < 3 else "3+"),
-        "percentages": {"raw": reliability(top5_pairs(late, {"pick": 1.0, "ban": 1.0}), edges),
-                        "corrected": reliability(top5_pairs(late, first_half), edges),
+        "percentages": {"raw": shown(late, {"pick": [1.0] * 3, "ban": [1.0] * 3}), "corrected": shown(late, first_half),
+                        "by_game_number": {a: {name: shown([r for r in late if (r["action"], r["stage"]) == (a, stage)], first_half)
+                                               for stage, name in enumerate(("1", "2", "3+"))} for a in ("pick", "ban")},
                         "factor_first_half": first_half, "factor": season},
         "series": series, "drain": drain, "winners": study(get_store(), since),
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -226,6 +231,8 @@ def main() -> None:
                                      f"(popular {r[a]['popular_open']['top5']:.1%})" for a in r))
     print("percentages, second half: raw", [(b["said"], b["happened"]) for b in shown["raw"]])
     print("                    corrected", [(b["said"], b["happened"]) for b in shown["corrected"]], shown["factor_first_half"], shown["factor"])
+    for a, games in shown["by_game_number"].items():
+        print(*(f"  {a}s in game {n}: {[(b['said'], b['happened'], b['n']) for b in bins]}" for n, bins in games.items()), sep="\n")
     print("series plans:", {k: v for k, v in series.items() if k not in ("by_game", "reliability")})
     print("  by game  ", [(b["game"], b["said"], b["happened"], b["n"]) for b in series["by_game"]])
     print("  said/got ", [(b["said"], b["happened"], b["n"]) for b in series["reliability"]])

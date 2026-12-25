@@ -62,7 +62,7 @@ HAD = {turn: took.cumsum() for turn, took in TOOK.items()}
 
 
 def load_weights() -> dict:
-    """{"pick": {...}, "ban": {...}, "temperature": {...}} as written by train.py."""
+    """{"pick": {...}, "ban": {...}} as written by train.py, and "temperature" from backtest.py, see DraftModel.heat()."""
     return json.loads(WEIGHTS_PATH.read_text())
 
 
@@ -92,6 +92,11 @@ class DraftState:
     @property
     def step(self) -> int:
         return len(self.actions)
+
+    @property
+    def stage(self) -> int:
+        """0 in the first game of a series, 1 in the second and 2 in every later one: ten champions are gone per game."""
+        return min(round(len(self.fearless_locked) / 10), 2)
 
     @property
     def done(self) -> bool:
@@ -458,12 +463,16 @@ class DraftModel:
         for bans, weight in ((state.past_bans.get(team), scores.own_ban), (state.past_bans.get(against), scores.their_ban)):
             if bans:
                 logits = logits + weight * self._vec(bans)
-        logits = logits / self.weights.get("temperature", {}).get(action, 1.0)
+        logits = logits / self.heat(state, action)
         idx = self.candidates(state)
         out = np.zeros(len(self.champions))
         p = np.exp(logits[idx] - logits[idx].max())
         out[idx] = p / p.sum()
         return out
+
+    def heat(self, state: DraftState, action: str) -> float:
+        """Above 1 it softens the percentages, below 1 it sharpens them. The first game of a series is the easiest to read."""
+        return self.weights.get("temperature", {}).get(action, (1.0, 1.0, 1.0))[state.stage]
 
     def predict(self, state: DraftState, top: int = 10) -> list[tuple[str, float]]:
         if state.done:

@@ -77,7 +77,7 @@ def test_the_score_tables_match_the_trained_features(model):
         state = some_draft(model, rng)
         action, names, X = model.features(state)
         z = X @ np.array([model.weights[action][k] for k in (PICK_FEATURES if action == "pick" else BAN_FEATURES)])
-        p = np.exp((z - z.max()) / model.weights["temperature"][action])
+        p = np.exp((z - z.max()) / model.heat(state, action))
         live = model.probabilities(state, *state.next_turn())
         assert np.allclose(p / p.sum(), live[[model.cidx[c] for c in names]], rtol=1e-9) and live.sum() == pytest.approx(1)
 
@@ -173,7 +173,35 @@ def test_the_shipped_weights_fit_the_model(source):
     """Each source has weights of its own, and they are for the features the model has now."""
     weights = json.loads(shipped("weights", source).read_text())
     assert list(weights["pick"]) == PICK_FEATURES and list(weights["ban"]) == BAN_FEATURES
-    assert set(weights["temperature"]) == {"pick", "ban"} and shipped("weights", "public") != shipped("weights", "grid")
+    assert {a: len(factors) for a, factors in weights["temperature"].items()} == {"pick": 3, "ban": 3}
+    assert shipped("weights", "public") != shipped("weights", "grid")
+
+
+def test_percentages_get_softer_as_a_series_goes_on(model):
+    """Each game has its own factor. It changes how sure we sound and never the order."""
+    weights = {**model.weights, "temperature": {"pick": [0.8, 1.0, 1.5], "ban": [1.0, 1.0, 1.0]}}
+    m, raw = DraftModel(get_store(), weights=weights), DraftModel(get_store(), weights={k: model.weights[k] for k in ("pick", "ban")})
+    rare = [m.champions[i] for i in np.argsort(m.presence)[:40]]
+    their_pick = [(action, side, "") for action, side in draft_order("red")[:6]]
+    for gone, stage, factor in ((0, 0, 0.8), (3, 0, 0.8), (10, 1, 1.0), (20, 2, 1.5), (40, 2, 1.5)):
+        state = DraftState(US, THEM, their_pick, set(rare[:gone]), first="red")
+        assert (state.stage, m.heat(state, "pick"), raw.heat(state, "pick")) == (stage, factor, 1.0)
+        (_, sure), (_, plain) = (x.predict(state, top=1)[0] for x in (m, raw))
+        assert (sure > plain) == (factor < 1) and (sure < plain) == (factor > 1)
+        assert [c for c, _ in m.predict(state)] == [c for c, _ in raw.predict(state)]
+
+
+def test_the_factors_undo_what_is_too_sure():
+    """Teams that are easier to read than the model thinks in game 1, and harder from game 3 on, get factors that make up for it."""
+    rng, rows = np.random.default_rng(3), []
+    for stage, truth in ((0, 1.25), (1, 1.0), (2, 0.75)):
+        for _ in range(3000):
+            z = rng.normal(0, 1.5, 12)
+            p = np.exp(truth * z)
+            rows += [{"action": a, "stage": stage, "z": z, "y": int(rng.choice(12, p=p / p.sum()))} for a in ("pick", "ban")]
+    found = backtest.heats(rows)
+    assert np.allclose([found["pick"], found["ban"]], [[0.8, 1.0, 1.33]] * 2, atol=0.08)
+    assert backtest.heats([])["ban"] == [1.0] * 3 and backtest.reliability(backtest.top5_pairs([], found), (0, 1)) == []
 
 
 def test_a_new_source_can_be_trained_without_any_weights(monkeypatch, tmp_path):
@@ -246,7 +274,7 @@ def draft_by_hand(model, luck, we_first, lean, gone, earlier):
         first = "blue" if we_first == (g % 2 == 0) else "red"  # we are blue all series
         state = DraftState(US, THEM, [], set(gone), first, ban_memory(games))
         for step, (action, side) in enumerate(draft_order(first)):
-            weight = model.probabilities(state, action, side) ** model.weights["temperature"][action]
+            weight = model.probabilities(state, action, side) ** model.heat(state, action)
             if lean and side == "blue":
                 weight = weight * np.exp(getattr(lean, action)[g])
             state.actions.append((action, side, model.champions[(weight * luck[g, step]).argmax()]))

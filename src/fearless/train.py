@@ -92,7 +92,7 @@ def fit_temperature(scores: list[tuple[np.ndarray, int]]) -> float:
             total += np.log(np.exp(softer).sum()) - softer[y]
         return total
     grid = np.arange(0.8, 1.61, 0.05)
-    return round(float(grid[int(np.argmin([nll(t) for t in grid]))]), 2)
+    return round(float(grid[int(np.argmin([nll(t) for t in grid]))]), 2) if scores else 1.0
 
 
 def main() -> None:
