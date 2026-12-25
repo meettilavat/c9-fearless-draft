@@ -12,6 +12,7 @@ export type ByRole<T> = Partial<Record<Role, T>>
 export interface Edits {
   lineups: Record<string, ByRole<string>>
   pools: Record<string, Record<string, Level>>
+  disabled?: string[] // champions Riot has taken out of pro play for now, in order. Missing when there are none
 }
 
 export interface RosterInfo { season: string; status: string; source: string; checked: string; returning: number }
@@ -60,6 +61,7 @@ export interface Board {
   all_us: number | null
   took: number[][] // [game][role] how many comfort champions of that opponent we pick
   take: Share[][] // by game: what we take from the target, and how often it is still there before that game
+  next: string[] // and what we take once all of those are gone
   ban: Share[][] // by game: three bans, those at the target first, and how often we make them
 }
 /** One of the target's comfort champions that one of our own players could play. */

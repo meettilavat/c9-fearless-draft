@@ -24,12 +24,14 @@ from .data import get_store, parse_time
 ROSTER_PATH = Path(__file__).with_name("rosters_2027.json")
 # What a coach's rating counts as, in stage games. Three or more games is a comfort champion.
 LEVELS = {"main": 12, "ready": 4, "off": 0}
+MOST_NEW = 60  # champions a request can add to those in the data. The simulator needs more memory for each one
 
 
 class Edits(BaseModel):
     """Changes a coach made in the app."""
     lineups: dict[str, dict[str, str]] = Field(default_factory=dict)  # team id -> role -> player id or "new:Name"
     pools: dict[str, dict[str, str]] = Field(default_factory=dict)  # player id -> champion -> main | ready | off
+    disabled: list[str] = Field(default_factory=list, max_length=40)  # champions Riot has taken out of pro play for now
 
 
 def norm(name: str) -> str:
@@ -129,12 +131,19 @@ def live() -> tuple[DraftModel, dict[str, dict]]:
 
 
 def apply_edits(model: DraftModel, edits: Edits) -> DraftModel:
-    if not edits.lineups and not edits.pools:
+    if not edits.lineups and not edits.pools and not edits.disabled:
         return model
     names = {p: p[4:] for lu in edits.lineups.values() for p in lu.values() if p.startswith("new:")}
     m = model.with_rosters({t: {r: p for r, p in lu.items() if r in ROLES} for t, lu in edits.lineups.items()},
                            player_names={k: v for k, v in names.items() if k not in model.player_name})
     role_of = {p: r for lu in m.lineup.values() for r, p in lu.items()}
+    # Champions nobody has brought to stage. All we know about them is who has them, and that says which role they play.
+    new: dict[str, set[str]] = {}
+    for pid, levels in edits.pools.items():
+        for champ, level in levels.items():
+            if champ not in m.cidx and LEVELS.get(level) and pid in role_of:
+                new.setdefault(champ, set()).add(role_of[pid])
+    m = m.with_champions(dict(list(new.items())[:MOST_NEW]), edits.disabled)
     pools = {}
     for pid, levels in edits.pools.items():
         swapped = pid in role_of and m.role_swap(pid, role_of[pid])

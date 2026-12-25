@@ -15,7 +15,7 @@ be forced off them, and the champions they most likely end up on.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -65,23 +65,32 @@ def take_order(pool: list[dict]) -> list[dict]:
     return sorted((x for x in pool if x["can"] is not False), key=lambda x: x["can"] is True and not x["comfort"])
 
 
-def one_per_game(pool: list[dict], games: list[int], best_of: int, strength: str = "lean", wants: Wants | None = None) -> Wants:
+def given(model: DraftModel, us: str, wants: Wants, gone: set[str]) -> dict[str, str | None]:
+    """Which of our players gets each champion the coach wants."""
+    return {c: who_plays(model, us, model.cidx[c])["player"] for want in wants.values() for c in want.get("pick", [])
+            if c in model.cidx and c not in gone}
+
+
+def one_per_game(pool: list[dict], games: list[int], best_of: int, strength: str = "lean", wants: Wants | None = None,
+                 whose: Mapping[str, str | None] | None = None) -> Wants:
     """The plan against one player around what the coach already wants: a pick of theirs in every game, and bans late.
 
     "theirs" is the pick: the coach's own for this game, or the next in order, none twice. "else" is what we take if it's
     gone: those after it in the order, then those before it, apart from what the coach is saving for another game. "deny"
-    is what we ban, the first ones of it that are still there.
+    is what we ban, the first ones of it that are still there. `whose` says which of our players gets each champion the
+    coach wants (see `given`): in that game we don't count on them for another one.
     """
-    names, wants = [x["champion"] for x in take_order(pool)], wants or {}
-    planned = {c for g in games for c in wants.get(g, {}).get("pick", [])}
+    ours, wants, whose = {x["champion"]: x.get("player") for x in take_order(pool)}, wants or {}, whose or {}
+    names, planned = list(ours), {c for g in games for c in wants.get(g, {}).get("pick", [])}
     left, out = [c for c in names if c not in planned], {}
     for g in games:
         pick, ban = (wants.get(g, {}).get(kind, []) for kind in ("pick", "ban"))
-        take = [c for c in pick if c in names] or [c for c in left if c not in ban][:1]
+        busy = {whose[c] for c in pick if c in whose and c not in ours}
+        take = [c for c in pick if c in ours] or [c for c in left if c not in ban and ours[c] not in busy][:1]
         left = [c for c in left if c not in take]
         at = max((names.index(c) + 1 for c in take), default=0)
-        out[g] = {"pick": [c for c in pick if c not in names], "theirs": take, "ban": ban,
-                  "else": [c for c in names[at:] + names[:at] if c not in {*take, *ban, *planned}],
+        out[g] = {"pick": [c for c in pick if c not in ours], "theirs": take, "ban": ban,
+                  "else": [c for c in names[at:] + names[:at] if c not in {*take, *ban, *planned} and ours[c] not in busy],
                   "deny": [x["champion"] for x in pool if x["champion"] not in {*take, *pick}] if g >= late_games(best_of)[0] else [],
                   "bans": STRENGTH[strength]}
     return out
@@ -131,6 +140,7 @@ def _board(model: DraftModel, us: str, them: str, sim: Runs, late: list[int], pl
         bans = [x for x in _top(model, sim.bans[0, g].reshape(-1), 40, runs) if x[0] not in taken]
         aimed = [x for x in bans if x[0] in want.get("deny", [])][:want.get("bans")]
         out["ban"].append([*aimed, *(x for x in bans if x not in aimed)][:3])  # at the target first, then as usual
+    out["next"] = [c for c in plan[-1].get("else", []) if c not in taken][:3]  # what follows in the target's list after all that
     return out
 
 
@@ -183,7 +193,7 @@ def plan(model: DraftModel, us: str, them: str, best_of: int = 5, games_played: 
 
     All options are simulated with the same luck, so the differences between them are clearer than each number alone.
     """
-    runs = runs or RUNS
+    runs, wants, gone = runs or RUNS, wants or {}, gone or set()
     games = list(range(games_played, best_of))
     late = [i for i, g in enumerate(games) if g in late_games(best_of)] or [len(games) - 1]
     known = model.view(them).known
@@ -192,10 +202,10 @@ def plan(model: DraftModel, us: str, them: str, best_of: int = 5, games_played: 
         sim = simulate(model, us, them, len(games), runs, seed=11, lean=make_lean(model, games, plan), gone=gone, first=first, past_bans=past_bans)
         return sim, _board(model, us, them, sim, late, [plan.get(g, {}) for g in games])
 
-    usual, normal = play(wants or {})
-    pools = {role: theirs(model, us, them, role, usual, late, gone or set()) for r, role in enumerate(ROLES) if known[r]}
-    options = [(role, strength) for role in pools for strength in STRENGTH]
-    played = side_by_side(lambda option: play(one_per_game(pools[option[0]], games, best_of, option[1], wants))[1], options)
+    usual, normal = play(wants)
+    pools = {role: theirs(model, us, them, role, usual, late, gone) for r, role in enumerate(ROLES) if known[r]}
+    options, whose = [(role, strength) for role in pools for strength in STRENGTH], given(model, us, wants, gone)
+    played = side_by_side(lambda option: play(one_per_game(pools[option[0]], games, best_of, option[1], wants, whose))[1], options)
     boards = {"none": normal, **{f"{role}:{strength}": board for (role, strength), board in zip(options, played)}}
     targets = []
     for r, role in enumerate(ROLES):
