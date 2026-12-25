@@ -165,6 +165,9 @@ def test_disabled_champions_are_out_for_both_teams(ask, plan):
     learn = re.search(r"Start with (.+?) for ", ask("what_to_practice", them="kestrel"))[1]
     text = ask("what_to_practice", them="kestrel", disabled=[learn])
     assert f"Neither team can pick or ban {learn}." in text and text.count(learn) == 1
+    take = re.search(r"Kestrel Point: .+? Take (.+?),", ask("league_overview", best_of=1))[1]
+    text = ask("league_overview", best_of=1, disabled=[take])
+    assert f"Neither team can pick or ban {take}." in text and text.count(take) == 1
     likely = re.findall(r"^- (.+?) for .*%$", ask("draft_next", them="kestrel", our_side="red"), re.M)
     left = re.findall(r"^- (.+?) for .*%$", ask("draft_next", them="kestrel", our_side="red", disabled=likely[:2]), re.M)
     assert likely[2:] == left[:4] and not {*likely[:2]} & {*left}

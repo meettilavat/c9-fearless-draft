@@ -127,6 +127,10 @@ def test_the_league_looks_back_at_us(everyone):
     assert ours["opponents"] == 9 and [p["lean"] for p in ours["players"]] == sorted((p["lean"] for p in ours["players"]), reverse=True)
     for p in ours["players"]:  # from fewer simulated series than those plans
         assert p["lean"] == pytest.approx(mean(next(t["lean"] for t in plan["targets"] if t["role"] == p["role"]) for plan in plans), abs=0.03)
+    most = ours["players"][0]
+    first = next(t["order"][0]["champion"] for t in plans[0]["targets"] if t["role"] == most["role"])
+    without = ask("/api/league/ours", us="t0", best_of=3, edits={"disabled": [first]})
+    assert next(p["lean"] for p in without["players"] if p["role"] == most["role"]) > most["lean"] + 0.02, "one champion less to fall back on"
     nobody = {"targets": [], "late": [3]}
     assert league.ours([nobody]) == {"opponents": 0, "late": [], "players": []}, "nobody knows what we can play"
 
