@@ -4,6 +4,7 @@ import { day } from './lib/format'
 import { AppContext, follow, reduce, restore, store, useApp, type AppState, type BestOf } from './lib/series'
 import { Draft } from './pages/Draft'
 import { Follow, FollowList } from './pages/Follow'
+import { League } from './pages/League'
 import { Meetings } from './pages/Meetings'
 import { Plan } from './pages/Plan'
 import { Practice } from './pages/Practice'
@@ -91,7 +92,7 @@ function Loaded({ meta }: { meta: Meta }) {
         )}
         <Strips link={page === 'shared' ? (id ?? '') : undefined} />
         {current === 'plan' && <Plan />}
-        {current === 'scout' && <Scout />}
+        {current === 'scout' && (id === 'report' ? <Scout /> : <League />)}
         {current === 'practice' && <Practice />}
         {current === 'draft' && (id !== 'follow' ? <Draft /> : followed ? <Follow key={`${followed} ${app.us.id} ${app.them.id}`} id={followed} /> : <FollowList />)}
         {current === 'proof' && (id === 'meetings' ? <Meetings /> : id ? <Replay key={id} id={id} /> : <Proof />)}

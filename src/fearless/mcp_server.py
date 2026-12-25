@@ -283,6 +283,39 @@ def plan_series(
     return "\n".join([*out, "", f"{SIMULATED} {OFF_COMFORT}"])
 
 
+@tool("The whole league at a glance")
+def league_overview(us: Us = None, best_of: Literal[1, 3, 5] = 5) -> str:
+    """Where would every team in our league break if we met it? Whom to go after on each one, how often that player would
+    end up off comfort and what to take, the easiest first. And the other way round: whom of ours the others would go after.
+
+    Use it for a season or a week with several opponents. For one of them, plan_series says what to take and ban.
+    """
+    m, a = live(), team_id(us)
+    league = api.our_league(api.LeagueRequest(us=a))
+    if not league["teams"]:
+        raise ToolError(f"{m.team_name(a)} isn't in a league that is still being played, so there is nobody to compare.")
+    rows = [api.league_row(api.LeagueRow(us=a, them=t["id"], best_of=best_of)) for t in league["teams"]]
+    known = sorted((r for r in rows if r["targets"]), key=lambda r: -r["targets"][0]["lean"])
+    unknown = [f"{u['player']} ({r['team']['name']})" for r in rows for u in r["unknown"]]
+    out = [f"{m.team_name(a)} against every other team in the {league['league']}, best of {best_of}. "
+           f"{rows[0]['runs']} simulated series per option. The line-ups are "
+           + (f"the ones reported for {league['season']}." if league["season"] else "from each team's last match in the data."),
+           "", f"The best target on each team, and how often they are off comfort in {game_range(rows[0]['late'])} if we "
+               "lean in on them, or if we draft normally:"]
+    for r in known:
+        top = r["targets"][0]
+        out.append(f"- {r['team']['name']}: {top['player']} ({top['role']}), {pct(top['lean'])}, or {pct(top['normal'])}."
+                   + (f" Take {listed(r['take'], 'or') if best_of == 1 else ', then '.join(r['take'])}." if r["take"] else ""))
+    if unknown:
+        out.append(f"Not counted, because their pools are unknown: {listed(unknown)}.")
+    back = api.our_own_row(api.LeagueRequest(us=a, best_of=best_of))
+    if back["players"]:
+        most = back["players"][0]
+        out += ["", f"On our side, {most['player']} ({most['role']}) is the first choice of {most['named']} of the "
+                    f"{back['opponents']} others, and off comfort {pct(most['lean'])} as their target, on average."]
+    return "\n".join([*out, "", f"{SIMULATED} {OFF_COMFORT}"])
+
+
 @tool("What to practice")
 def what_to_practice(them: Team, us: Us = None, best_of: Literal[3, 5] = 5) -> str:
     """Whom of our own players can they run out of champions, and which new champion would help that player most?
@@ -320,8 +353,8 @@ def what_to_practice(them: Team, us: Us = None, best_of: Literal[3, 5] = 5) -> s
 def scout_team(
         team: Team,
         last: Annotated[int | None, Field(ge=5, description="Only their last so many games")] = None) -> str:
-    """How a team plays: its record, its five players and their champion pools, what stands out against its league, what
-    it picks and bans, and its results by side and pick order. Counted from matches, nothing is predicted."""
+    """How a team plays: its record, its five players and their champion pools, what sets it apart from other teams at the
+    same events, what it picks and bans, and its results by side and pick order. Counted from matches, nothing is predicted."""
     live()
     rep = api.scout(api.ScoutRequest(team=team_id(team), last=last))
     head = f"{rep['team']['name']} ({rep['team']['league']})"
@@ -337,9 +370,10 @@ def scout_team(
     for p in rep["players"]:
         out.append(f"- {p['player']} ({p['role']}): {p['depth']}. "
                    + (pool(p["champions"][:5]) or "Nothing known yet."))
-    if rep["standouts"]:
-        out += ["", "What stands out against the league in the same period (two standard errors or more):",
-                *(f"- {s['text']} {s['detail']}" for s in rep["standouts"][:8])]
+    out += ["", "What stands out (habits only if they are clearly different from other teams at the same events):",
+            *(f"- {s['text']} {s['detail']}" for s in rep["standouts"])]
+    if not any(s["kind"] == "draft" for s in rep["standouts"]):
+        out.append("- Nothing about their drafts." if rep["games"] else "- No drafts to look at yet.")
     if d := rep["draft"]:
         def often(rows: list[dict]) -> str:
             return ", ".join(f"{r['champion']} {pct(r['rate'])}" for r in rows[:5])

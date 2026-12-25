@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import cached_property
 from pathlib import Path
 
@@ -28,6 +28,10 @@ def other(side: str) -> str:
 def draft_order(first_side: str = "blue") -> list[tuple[str, str]]:
     """(action, side) for each of the 20 steps when `first_side` has first pick."""
     return [(action, first_side if who == "first" else other(first_side)) for action, who in DRAFT_ORDER]
+
+
+# In 2025 two leagues went by another name.
+RENAMED = {"LTA North": "LCS", "LTA South": "CBLOL"}
 
 
 def league_of(event: str) -> str:
@@ -82,6 +86,10 @@ class Game:
     @property
     def league(self) -> str:
         return league_of(self.event)
+
+    @property
+    def league_now(self) -> str:
+        return RENAMED.get(self.league, self.league)
 
     def side_of(self, team_id: str) -> str:
         return "blue" if team_id == self.blue else "red"
@@ -202,8 +210,12 @@ class Store:
         return self.valid_games[-1].started_at
 
     def team_league(self, team_id: str) -> str:
-        games = self.games_by_team.get(team_id) or []
-        return games[-1].league if games else ""
+        """Where a team played most in the year up to its last game. That game itself is often at Worlds or a cup."""
+        games = self.games_by_team.get(team_id)
+        if not games:
+            return ""
+        year = games[-1].started_at - timedelta(days=365)
+        return Counter(g.league_now for g in games if g.started_at > year).most_common(1)[0][0]
 
     def find_team(self, name: str) -> str | None:
         name = name.lower()

@@ -88,7 +88,7 @@ def test_bad_requests_say_what_is_wrong(meta):
 def test_scouting_report_only_calls_out_clear_differences(meta):
     r = client.post("/api/scout", json={"team": meta["them"]}).json()
     assert r["games"] > 10 and len(r["players"]) == 5 and r["draft"]["games"] == r["games"]
-    assert all(s["z"] >= 2 for s in r["standouts"])
+    assert all(s["z"] >= 3 for s in r["standouts"] if s["kind"] != "player")
     assert r["record"]["wins"] + r["record"]["losses"] == r["games"]
     assert client.post("/api/scout", json={"team": meta["them"], "last": 10}).json()["games"] == 10
 

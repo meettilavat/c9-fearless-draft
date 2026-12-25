@@ -1,0 +1,66 @@
+"""The whole league at a glance: where would each team break if we met it, and where do we?
+
+Nothing is simulated here a second time. A row is the Plan page's own answer for one opponent, cut down to a line, so the two
+always say the same. Turned around, that answer says which of our players an opponent would go after.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable
+from datetime import timedelta
+from statistics import mean
+
+from .data import Store
+from .draft import DraftModel
+
+SEASON = timedelta(days=150)  # who was knocked out before the last split is still in the league, who left after last season isn't
+SPLIT_GAMES = 15  # guests and national teams play fewer
+
+
+def rivals(store: Store, model: DraftModel, reported: dict[str, dict], us: str) -> dict:
+    """Our league and the other teams that are in it now, the one with the smallest champion pool first.
+
+    Those are the reported line-ups for a new season where we have them, and otherwise whoever played there this season. So
+    teams that folded, changed their name or only came to a promotion tournament aren't in it. A team that isn't in a league
+    itself has no rivals.
+    """
+    league, season = store.team_league(us), next((r["season"] for r in reported.values()), "")  # such as "LCS 2027"
+    if us in reported or (league and season.startswith(f"{league} ")):
+        league, teams = season.split()[0], set(reported)
+    else:
+        season = None
+        games = [g for g in store.valid_games if g.league_now == league and "promotion" not in g.event.lower()]
+        played = Counter(t for g in games for t in (g.blue, g.red))
+        lately = {t for g in games if g.started_at > games[-1].started_at - SEASON for t in (g.blue, g.red)}
+        teams = {t for t in lately if played[t] >= SPLIT_GAMES and store.team_league(t) == league}
+
+    def smallest_pool(team: str) -> tuple:
+        pools = model.comfort(team).sum(1)[model.view(team).known]
+        return (int(pools.min()), int(pools.sum())) if len(pools) else (len(model.champions), 0), model.team_name(team)
+    others = sorted(teams - {us}, key=smallest_pool) if us in teams else []
+    return {"league": league, "season": season, "teams": [{"id": t, "name": model.team_name(t)} for t in others]}
+
+
+def row(plan: dict) -> dict:
+    """A plan in one line: whom it goes after, how often each of them would be off comfort late in the series, and which of
+    the best target's champions it takes first."""
+    them = plan["teams"][1]
+    names = {p["role"]: p["player"] for p in them["players"]}
+    return {"team": {"id": them["id"], "name": them["name"]}, "late": plan["late"], "runs": plan["runs"],
+            "targets": [{"role": t["role"], "player": names[t["role"]], "normal": t["normal"], "lean": t["lean"]} for t in plan["targets"]],
+            "take": [c["champion"] for t in plan["targets"][:1] for c in t["order"][:3]],
+            "unknown": [{"role": p["role"], "player": p["player"]} for p in them["players"] if not p["known"]]}
+
+
+def ours(rows: Iterable[dict]) -> dict:
+    """Which of our players everybody else would go after. `rows` are the opponents' plans against us."""
+    rows = [r for r in rows if r["targets"]]
+    first = Counter(r["targets"][0]["role"] for r in rows)
+    everyone = [t for r in rows for t in r["targets"]]
+    players = []
+    for role in {t["role"]: 0 for t in everyone}:
+        mine = [t for t in everyone if t["role"] == role]
+        players.append({"role": role, "player": mine[0]["player"], "named": first[role],
+                        **{k: round(mean(t[k] for t in mine), 3) for k in ("normal", "lean")}})
+    players.sort(key=lambda p: (-p["named"], -p["lean"]))
+    return {"opponents": len(rows), "late": rows[0]["late"] if rows else [], "players": players}

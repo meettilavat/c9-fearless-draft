@@ -1,0 +1,63 @@
+/* ---- the league: where each team breaks ---- */
+.league-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0 40px; }
+.league-head .lead { grid-column: 1 / -1; }
+.league { width: 100%; margin-top: 30px; border-collapse: collapse; }
+.league th, .league td { padding: 0 28px 0 0; text-align: left; font-weight: 400; }
+.league th:first-child { padding-left: 14px; }
+.league thead th { padding-bottom: 8px; font-size: 15px; font-weight: 700; }
+.league thead small { margin-left: 18px; font-weight: 400; }
+.tick { display: inline-block; width: 3px; height: 10px; margin-right: 7px; background: var(--ink); }
+.league tbody { border-top: 4px solid var(--ink); }
+.league tbody tr { position: relative; height: 68px; border-bottom: 1px solid var(--rule); }
+.league [scope='row'] { width: 250px; font-size: 18px; line-height: 1.3; }
+.league [scope='row'] a { position: relative; z-index: 1; text-decoration-color: var(--edge); }
+.league [scope='row'] small { display: block; }
+.league td:nth-child(2) { width: 290px; }
+.league td:last-child { width: 230px; padding-right: 0; }
+.league td:last-child > * { position: relative; z-index: 1; }
+.league .who { margin-right: 6px; font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
+.league .who::after { content: ''; position: absolute; inset: 0; }
+.league tr:hover .who { text-decoration: underline; text-decoration-thickness: 2px; }
+.league .stroke { z-index: 1; height: 36px; }
+.league .stroke b { font-size: 24px; line-height: 36px; }
+.league .magnet-item { margin-right: 8px; }
+.league tr:not([data-first]) .stroke::before { background: var(--frame); }
+.league [data-first] .who { background: var(--mark); box-shadow: 0 0 0 5px var(--mark); }
+.league [data-ours] { outline: 2.5px solid var(--ink); outline-offset: -1px; border-radius: 6px; }
+.league + .hint { margin-top: 14px; }
+
+@media screen and (max-width: 860px) {
+  .league, .league thead, .league tbody { display: block; }
+  .league thead th:not(:nth-child(3)) { display: none; }
+  .league thead th { display: block; padding: 0 0 10px; }
+  .league thead small { display: block; margin: 0; }
+  .league tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; height: auto; padding: 14px 0 18px; }
+  .league tbody th[scope], .league tbody td, .league td:nth-child(2), .league td:last-child { width: auto; padding: 0; }
+  .league td:nth-child(2) { grid-area: 1 / 1; }
+  .league [scope='row'] { grid-area: 2 / 1; margin-top: 7px; font-size: 16px; }
+  .league [scope='row'] small { display: inline; margin-left: 8px; }
+  .league td:nth-child(3) { grid-area: 3 / 1 / auto / -1; margin-top: 6px; }
+  .league td:last-child { grid-area: 1 / 2 / span 2 / auto; align-self: center; white-space: nowrap; }
+  .league .magnet-item { margin: 0 0 0 6px; }
+  .league .magnet-item .magnet { --size: 38px !important; }
+  .league .who { font-size: 27px; }
+  .league [data-ours] { outline-offset: 6px; margin-block: 8px; border-bottom: 0; }
+  .league [data-ours] td:last-child { grid-area: 4 / 1 / auto / -1; margin-top: 10px; white-space: normal; }
+}
+@media print {
+  .league-head button, .league [data-ours] td a:not(.who) { display: none; }
+  .league-head .lead { max-width: none; margin-top: 3px; font-size: 12px; }
+  .league { margin-top: 10px; }
+  .league thead th { padding-bottom: 4px; font-size: 12px; }
+  .league tbody { border-top-width: 2.5px; }
+  .league tbody tr { height: min(70px, calc(580px / var(--rows))); break-inside: avoid; }
+  .league [scope='row'] { width: 190px; font-size: 15px; }
+  .league td:nth-child(2) { width: 250px; }
+  .league a { text-decoration: none; }
+  .league .who { font-size: 25px; }
+  .league .stroke { height: 26px; }
+  .league .stroke b { font-size: 19px; line-height: 26px; }
+  .league .magnet { --size: 28px !important; }
+  .league .magnet-item { margin-right: 4px; }
+  .league + .hint { max-width: none; margin-top: 8px; font-size: 9.5px; line-height: 1.35; }
+}

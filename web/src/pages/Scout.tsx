@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ROLES, useQuery, type Rate, type Report, type ScoutPlayer } from '../lib/api'
-import { day, macroValue, pct, plural, roleName } from '../lib/format'
+import { ROLES, useQuery, type Habit, type Rate, type Report, type ScoutPlayer } from '../lib/api'
+import { day, pct, plural, roleName } from '../lib/format'
 import { useApp } from '../lib/series'
 import { Choice, Fresh, Stroke } from '../parts/controls'
 import { Magnet } from '../parts/Magnet'
 
-/** The opponent on one page: what stands out first, then the evidence. */
+/** One opponent. First what a coach can act on, then what each player can play and how they draft. */
 export function Scout() {
   const { them, edits } = useApp()
   const [last, setLast] = useState<number | null>(null)
@@ -14,56 +14,40 @@ export function Scout() {
   const rep = query.data
   return (
     <Fresh query={query}>
+      <p className="back"><a href="#/scout">The whole league</a></p>
       {rep && (
         <>
           <header className="scout-head">
-            <div>
-              <h1>{rep.team.name}</h1>
-              <p className="lead"><Summary rep={rep} /></p>
-            </div>
+            <h1>{rep.team.name}</h1>
             <div className="scout-tools">
-              {rep.games > 0 && <Choice<number | null> label="Games" value={last} options={[[null, 'All season'], [20, 'Last 20'], [10, 'Last 10']]} onChange={setLast} />}
+              {(last || rep.games > 20) && <Choice<number | null> label="Games" value={last} options={[[null, 'All season'], [20, 'Last 20']]} onChange={setLast} />}
               <button type="button" className="main" onClick={() => window.print()}>Print</button>
             </div>
           </header>
-          <Standouts key={rep.team.id} rep={rep} />
+          <Standouts rep={rep} />
           <Players rep={rep} />
-          {rep.draft && <Habits draft={rep.draft} />}
-          {rep.by_game && <Series rep={rep} />}
-          {rep.macro.length > 0 && <Map rep={rep} />}
+          {rep.draft && <Habits rep={rep} draft={rep.draft} />}
+          {rep.by_game && <Series rep={rep} games={rep.by_game} />}
         </>
       )}
     </Fresh>
   )
 }
 
-function Summary({ rep }: { rep: Report }) {
-  const { roster, record, window: w } = rep
-  return (
-    <>
-      {record && w ? `${plural(record.wins, 'win')} and ${plural(record.losses, 'loss', 'losses')} from ${day(w.from, false)} to ${day(w.to)}. ` : 'A new team, so there are no games to report on yet. '}
-      {roster && (
-        <>
-          {rep.games > 0 && `${['None', 'One', 'Two', 'Three', 'Four', 'All'][roster.returning]} of the five starters ${roster.returning === 1 ? 'returns' : 'return'} for ${roster.season}. `}
-          The new line-up is <a href={roster.source} target="_blank" rel="noreferrer">{roster.status === 'announced' ? 'announced' : 'reported, not yet announced'}</a>, checked {day(roster.checked)}.
-        </>
-      )}
-    </>
-  )
-}
-
+/** That nothing sets a team apart is an answer too. */
 function Standouts({ rep }: { rep: Report }) {
-  const [all, setAll] = useState(false)
-  const items = rep.standouts
   return (
     <section>
       <h2>What stands out</h2>
-      {items.length ? (
+      {rep.standouts.length > 0 && (
         <ul className="standouts">
-          {items.map((s, i) => <li key={s.text} data-more={(i > 2 && !all) || undefined}><b>{s.text}</b><p>{s.detail}</p></li>)}
+          {rep.standouts.map((s) => <li key={s.text}><b>{s.text}</b><p>{s.detail}</p></li>)}
         </ul>
-      ) : <p className="empty">Nothing about this team differs clearly from the rest of the league.</p>}
-      {items.length > 3 && <button type="button" className="plain" onClick={() => setAll(!all)}>{all ? 'Show the top three' : `Show ${items.length - 3} more`}</button>}
+      )}
+      {!rep.games ? <p>This is a new team, so there are no drafts to look at yet.</p>
+        : !rep.standouts.some((s) => s.kind === 'draft') && (
+          <p>{rep.standouts.length ? 'Nothing about their drafts does.' : 'Nothing does.'} They pick and ban like other teams at the same events, so there’s no habit to count on.</p>
+        )}
     </section>
   )
 }
@@ -72,6 +56,7 @@ function Standouts({ rep }: { rep: Report }) {
 
 function Players({ rep }: { rep: Report }) {
   const { editPlayer } = useApp()
+  const { roster } = rep
   return (
     <section>
       <h2>What each player can play</h2>
@@ -100,7 +85,10 @@ function Players({ rep }: { rep: Report }) {
           </li>
         ))}
       </ul>
-      <p className="hint">Champions with three or more stage games in the data, most used lately first. <span className="screen">Click a name to change the player or their pool.</span></p>
+      <p className="hint">
+        Champions with three or more stage games in the data, most used lately first. <span className="screen">Click a name to change the player or their pool. </span>
+        {roster && <>The line-up for {roster.season} is <a href={roster.source} target="_blank" rel="noreferrer">{roster.status === 'announced' ? 'announced' : 'reported, not yet announced'}</a>, checked {day(roster.checked)}.</>}
+      </p>
     </section>
   )
 }
@@ -118,39 +106,45 @@ function about(p: ScoutPlayer, team: string) {
 
 // ---- drafts ------------------------------------------------------------------------------------------
 
-function Habits({ draft }: { draft: NonNullable<Report['draft']> }) {
+function Habits({ rep, draft }: { rep: Report; draft: NonNullable<Report['draft']> }) {
+  const { roster, window: w } = rep
+  const { first, second } = draft.opening
+  const [last, next] = [...ROLES].sort((a, b) => draft.last_pick_roles[b] - draft.last_pick_roles[a])
+  const [bans, against] = [draft.bans.slice(0, 6), draft.banned_against.slice(0, 6)]
   return (
     <section>
       <h2>How they draft</h2>
+      <p className="hint">
+        From {plural(draft.games, 'draft')}{w && ` between ${day(w.from, false)} and ${day(w.to)}`}.{' '}
+        {roster && `${['None', 'One', 'Two', 'Three', 'Four', 'All'][roster.returning]} of the five starters ${roster.returning === 1 ? 'returns' : 'return'} for ${roster.season}. `}
+        The black tick is other teams at the same events.{[...bans, ...against].some((r) => r.unusual) && ' Yellow is clearly more than that.'}
+      </p>
       <div className="habits">
-        <Ranking title="They pick" rows={draft.picks} />
-        <Ranking title="They ban" rows={draft.bans} />
-        <Ranking title="Opponents ban against them" rows={draft.banned_against} />
-      </div>
-      <div className="openings">
-        <Opening title={`Their first pick, when they pick first (${plural(draft.opening.first.games, 'game')})`} rows={draft.opening.first.champions} />
-        <Opening title={`Their first two, when they pick second (${plural(draft.opening.second.games, 'game')})`} rows={draft.opening.second.champions} />
-        <div>
-          <h3>Who gets their last pick</h3>
-          <dl className="bars">
-            {ROLES.map((r) => <div key={r}><dt>{roleName[r]}</dt><dd><Stroke value={draft.last_pick_roles[r]} /></dd></div>)}
-          </dl>
+        <Ranking title="They ban" rows={bans} />
+        <Ranking title="Opponents ban against them" rows={against} />
+        <div className="openings">
+          <Opening title="Their first pick" when={`picking first, ${plural(first.games, 'game')}`} rows={first.champions} />
+          <Opening title="Their first two" when={`picking second, ${plural(second.games, 'game')}`} rows={second.champions} />
+          <div>
+            <h3>Their last pick</h3>
+            <p>Most often {roleName[last].toLowerCase()} ({pct(draft.last_pick_roles[last])}), then {roleName[next].toLowerCase()} ({pct(draft.last_pick_roles[next])})</p>
+          </div>
         </div>
       </div>
     </section>
   )
 }
 
-function Ranking({ title, rows }: { title: string; rows: Rate[] }) {
+function Ranking({ title, rows }: { title: string; rows: Habit[] }) {
   return (
     <div>
       <h3>{title}</h3>
       <ol className="ranking">
-        {rows.slice(0, 6).map((r) => (
-          <li key={r.champion}>
+        {rows.map((r) => (
+          <li key={r.champion} data-unusual={r.unusual || undefined}>
             <Magnet name={r.champion} size={34} tip="" />
             <span>{r.champion}</span>
-            <Stroke value={r.rate} tip={`${plural(r.games, 'game')}\n${pct(r.rate)} of their drafts`} />
+            <Stroke value={r.rate} mark={r.others} tip={`${plural(r.games, 'game')}\n${pct(r.rate)} of their drafts, ${pct(r.others)} for other teams`} />
           </li>
         ))}
       </ol>
@@ -158,10 +152,10 @@ function Ranking({ title, rows }: { title: string; rows: Rate[] }) {
   )
 }
 
-function Opening({ title, rows }: { title: string; rows: Rate[] }) {
+function Opening({ title, when, rows }: { title: string; when: string; rows: Rate[] }) {
   return (
     <div>
-      <h3>{title}</h3>
+      <h3>{title} <small>{when}</small></h3>
       {rows.length
         ? <div className="counts">{rows.map((r) => <Magnet key={r.champion} name={r.champion} size={44} count={r.games} tip={`${r.champion}\n${plural(r.games, 'game')}, ${pct(r.rate)}`} />)}<Names rows={rows} /></div>
         : <p className="empty">Hasn’t happened in these games.</p>}
@@ -169,77 +163,34 @@ function Opening({ title, rows }: { title: string; rows: Rate[] }) {
   )
 }
 
-// ---- over a series ------------------------------------------------------------------------------------
+// ---- their series ------------------------------------------------------------------------------------
 
-function Series({ rep }: { rep: Report }) {
-  const { team, league } = rep.by_game!
-  const cell = (side: string, order: string) => rep.setups.find((s) => s.side === side && s.order === order)!
+function Series({ rep, games }: { rep: Report; games: NonNullable<Report['by_game']> }) {
   return (
     <section className="split">
       <div>
         <h2>As a series goes on</h2>
-        <p className="hint">Share of picks in each game. The black tick is the {rep.team.league} average.</p>
-        <table className="by-game">
-          <thead><tr><td />{team.map((r) => <th key={r.game} scope="col">Game {r.game}</th>)}</tr></thead>
-          <tbody>
-            {([['comfort', 'On a comfort champion'], ['new', 'First time on stage']] as const).map(([key, label]) => (
-              <tr key={key}>
-                <th scope="row">{label}</th>
-                {team.map((r) => {
-                  const mark = league.find((l) => l.game === r.game)?.[key]
-                  return <td key={r.game}><Stroke value={r[key]} mark={mark} tip={`${pct(r[key])} of ${r.picks} picks\n${rep.team.league} average ${mark === undefined ? 'unknown' : pct(mark)}`} /></td>
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <p className="hint">How often their picks were off comfort, next to other teams at the same events.</p>
+        <dl className="bars">
+          {games.team.filter((r) => r.picks >= 15).map((r) => {
+            const others = games.others.find((o) => o.game === r.game)!
+            return (
+              <div key={r.game} data-unusual={r.unusual || undefined}>
+                <dt>Game {r.game}</dt>
+                <dd><Stroke value={1 - r.comfort} mark={1 - others.comfort} tip={`${pct(1 - r.comfort)} of ${r.picks} picks\n${pct(1 - others.comfort)} for other teams`} /></dd>
+              </div>
+            )
+          })}
+        </dl>
       </div>
       <div>
-        <h2>Side and pick order</h2>
-        <p className="hint">Wins and losses. Small samples, so read them as habits, not as odds.</p>
-        <table className="setups">
-          <thead><tr><td /><th scope="col">Picking first</th><th scope="col">Picking second</th></tr></thead>
-          <tbody>
-            {(['blue', 'red'] as const).map((side) => (
-              <tr key={side}>
-                <th scope="row"><i className={`side ${side}`} />{side === 'blue' ? 'Blue side' : 'Red side'}</th>
-                {(['first', 'second'] as const).map((order) => {
-                  const s = cell(side, order)
-                  return <td key={order}>{s.games ? `${s.wins}–${s.games - s.wins}` : 'None'}</td>
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
-function Map({ rep }: { rep: Report }) {
-  return (
-    <section className="split">
-      <div>
-        <h2>On the map</h2>
-        <p className="hint">Highlighted where the gap to the league is bigger than chance usually makes it.</p>
-        <table className="macro">
-          <thead><tr><td /><th scope="col">{rep.team.name}</th><th scope="col">{rep.team.league}</th></tr></thead>
-          <tbody>
-            {rep.macro.map((m) => (
-              <tr key={m.key}>
-                <th scope="row">{m.label}</th>
-                <td><b data-far={Math.abs(m.z) >= 2 || undefined}>{macroValue(m.kind, m.value)}</b></td>
-                <td>{m.kind === 'gold' ? 'Even' : macroValue(m.kind, m.league)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div>
-        <h2>Their series</h2>
-        <p className="hint screen">Open one to see every pick and ban next to what the model expected that morning.</p>
+        <h2>Their last series</h2>
+        <p className="hint">
+          {rep.record && `They won ${rep.record.wins} of ${plural(rep.games, 'game')}. `}
+          <span className="screen">Open a series to see every pick and ban next to what the model expected that morning.</span>
+        </p>
         <ul className="results">
-          {rep.series.slice(0, 11).map((s) => (
+          {rep.series.slice(0, 8).map((s) => (
             <li key={s.series_id}>
               <a href={`#/proof/${s.series_id}`}>
                 <b>{s.won}–{s.lost}</b>

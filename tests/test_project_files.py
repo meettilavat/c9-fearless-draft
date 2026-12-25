@@ -86,10 +86,10 @@ def test_the_scouting_queries_agree_with_the_app():
     report = api.scout(api.ScoutRequest(team=kestrel))
     assert {(player, champion, games, won) for player, _, champion, games, won, _ in pools} == {
         (p["player"], c["champion"], c["games"], c["wins"]) for p in report["players"] for c in p["champions"]}
-    for game, picks, theirs, league in by_game:
-        team, everyone = (next(r for r in report["by_game"][who] if r["game"] == game) for who in ("team", "league"))
+    for game, picks, *percent in by_game:
+        team, others = (next(r for r in report["by_game"][who] if r["game"] == game) for who in ("team", "others"))
         assert picks == team["picks"]
-        assert [theirs, league] == pytest.approx([100 * (1 - who["comfort"]) for who in (team, everyone)], abs=0.6)
+        assert percent == pytest.approx([100 * (1 - who["comfort"]) for who in (team, others)], abs=0.6)
     assert fallbacks and all(games_before < 3 for *_, games_before, _ in fallbacks)
     against = {b["champion"]: b["games"] for b in report["draft"]["banned_against"]}
     assert [n for _, n, *_ in bans[:3]] == sorted(against.values(), reverse=True)[:3]

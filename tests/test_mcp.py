@@ -50,8 +50,8 @@ def plan(foxes, kestrel):
 
 def test_agents_can_tell_what_each_tool_is_for(client):
     tools = {t.name: t for t in client("list_tools").tools}
-    offered = {"list_teams", "plan_series", "what_to_practice", "scout_team", "player_pool", "draft_next", "past_series",
-               "past_meetings", "how_accurate"}
+    offered = {"list_teams", "league_overview", "plan_series", "what_to_practice", "scout_team", "player_pool", "draft_next",
+               "past_series", "past_meetings", "how_accurate"}
     assert offered <= set(tools)
     for t in tools.values():
         assert t.title and len(t.description) > 60 and t.annotations.read_only_hint, t.name
@@ -132,6 +132,20 @@ def test_teams_repeat_their_bans(ask):
     normal = chances()
     *_, last = normal
     assert chances(their_bans=[last, "none"])[last] > normal[last]
+
+
+def test_the_whole_league(ask, foxes, kestrel):
+    text = ask("league_overview", best_of=3)
+    lines = [x for x in text.splitlines() if x.startswith("- ")]
+    row = api.league_row(api.LeagueRow(us=foxes, them=kestrel, best_of=3))
+    top, take = row["targets"][0], ", then ".join(row["take"])
+    assert f"- Kestrel Point: {top['player']} ({top['role']}), {mcp_server.pct(top['lean'])}, or {mcp_server.pct(top['normal'])}. Take {take}." in lines
+    often = [float(x) for x in re.findall(r"\), ([\d.]+)%, or", text)]
+    assert len(lines) == len(often) == 9 and often == sorted(often, reverse=True)
+    us = api.our_own_row(api.LeagueRequest(us=foxes, best_of=3))["players"][0]
+    assert f"{us['player']} ({us['role']}) is the first choice of {us['named']} of the 9 others" in text
+    one = api.league_row(api.LeagueRow(us=foxes, them=kestrel, best_of=1))["take"]
+    assert f"Take {mcp_server.listed(one, 'or')}." in ask("league_overview", best_of=1), "one game has room for one of them"
 
 
 def test_what_to_practice(ask, foxes, kestrel):

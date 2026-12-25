@@ -9,6 +9,7 @@ import './styles/share.css'
 import './styles/follow.css'
 import './styles/print.css'
 import './styles/practice.css'
+import './styles/league.css'
 import { App } from './App'
 
 createRoot(document.getElementById('root')!).render(
