@@ -20,7 +20,7 @@ from . import planner
 from .config import ROLES
 from .draft import DraftModel
 from .rosters import Edits, apply_edits
-from .simulate import Lean, Runs, clear, off_comfort, simulate
+from .simulate import Lean, Runs, clear, off_comfort, share, simulate
 
 RUNS = 600          # simulated series behind each figure on the practice page
 SCREEN = 1500       # and behind the choice of champions to try
@@ -84,7 +84,7 @@ def report(model: DraftModel, us: str, them: str, best_of: int = 5, games_played
 
     # The best two together. And for the player they can hurt most: why not the champion everybody wants?
     more = [(r, best[r][:2]) for r in known if len(best[r]) > 1]
-    top = next((r for r in sorted(known, key=lambda r: -_r(now[r])) if best[r]), None)
+    top = next((r for r in sorted(known, key=lambda r: -share(now[r])) if best[r]), None)
 
     def everybody_wants(r: int) -> str:
         return max(could[r], key=lambda c: model.presence[model.cidx[c]] * model.role_dist[r, model.cidx[c]])
@@ -97,7 +97,7 @@ def report(model: DraftModel, us: str, them: str, best_of: int = 5, games_played
     if top is not None:
         first_choice, popular = helps[top][0], tried(top, everybody_wants(top))
         less = popular["use"] > first_choice["use"] + 0.1 and clear(popular["off"] - first_choice["off"])
-        answer = {"role": ROLES[top], "normal": _r(found[top, best[top][:1]][0]), "popular": _flat(popular) if less else None}
+        answer = {"role": ROLES[top], "normal": share(found[top, best[top][:1]][0]), "popular": _flat(popular) if less else None}
 
     players = []
     for r, p in enumerate(planner.players(model, us)):
@@ -105,8 +105,8 @@ def report(model: DraftModel, us: str, them: str, best_of: int = 5, games_played
         if r in now:
             both = found[r, best[r][:2]][1] if len(best[r]) > 1 else None
             adds = both is not None and clear(helps[r][0]["off"] - both)
-            about |= {"now": _r(now[r]), "normal": _r(normal[:, r]), "tried": len(could[r]), "learn": [_flat(t) for t in helps[r]],
-                      "then": {"champion": best[r][1], "off": _r(both)} if adds else None}
+            about |= {"now": share(now[r]), "normal": share(normal[:, r]), "tried": len(could[r]), "learn": [_flat(t) for t in helps[r]],
+                      "then": {"champion": best[r][1], "off": share(both)} if adds else None}
         players.append(about)
     players.sort(key=lambda p: (not p["known"], -p.get("now", 0)))  # whoever they can hurt most comes first
     return {"late": [games[i] + 1 for i in late], "best_of": best_of, "runs": RUNS, "players": players, "answer": answer}
@@ -153,13 +153,10 @@ def _most_played(model: DraftModel, played: np.ndarray, champions: list[str]) ->
 
 
 def _flat(found: dict) -> dict:
-    return {k: _r(v) if isinstance(v, (float, np.ndarray)) else v for k, v in found.items()}
+    return {k: share(v) if isinstance(v, (float, np.ndarray)) else v for k, v in found.items()}
 
-
-def _r(x: float | np.ndarray) -> float:
-    return round(float(np.mean(x)), 3)
 
 
 def _points(x: float | np.ndarray) -> int:
     """Whole percentage points, rounded the way the app shows them."""
-    return int(np.floor(_r(x) * 100 + 0.5))
+    return int(np.floor(share(x) * 100 + 0.5))

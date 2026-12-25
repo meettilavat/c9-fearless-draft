@@ -89,9 +89,9 @@ def test_a_row_says_what_the_plan_says(everyone):
     us, them = "t0", everyone["teams"][0]["id"]
     row = ask("/api/league/row", us=us, them=them, best_of=3)
     # What the Plan page asks when nothing has been changed. The row has already worked it out.
-    began = len(api._PLANS)
+    began = len(api._ANSWERS)
     plan = ask("/api/plan", us=us, them=them, best_of=3, played=[], wants={}, first=None, edits={"lineups": {}, "pools": {}})
-    assert len(api._PLANS) == began, "it was asked the same question"
+    assert len(api._ANSWERS) == began, "it was asked the same question"
     most_exposed = sorted(plan["targets"], key=lambda t: -t["lean"])
     assert [(t["role"], t["normal"], t["lean"]) for t in row["targets"]] == [(t["role"], t["normal"], t["lean"]) for t in most_exposed]
     assert row["best"] == plan["targets"][0]["role"], "whom the Plan page chooses by itself"

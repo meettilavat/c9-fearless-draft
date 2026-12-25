@@ -17,6 +17,7 @@ export interface Series {
   games: Game[]
   target: Aim | null | 'best' // null: draft normally. 'best': whoever is easiest to run dry, until the coach chooses
   wants: Record<number, Record<Kind, string[]>> // game number -> champions the coach put in the plan
+  rehearsal?: number // the other team drafts by itself, with this luck. Left out: the coach enters what they do
 }
 export interface Plan {
   series: Series
@@ -39,8 +40,10 @@ export type Action =
   | { type: 'want'; game: number; kind: Kind; champion: string }
   | { type: 'setup'; game: number; usSide?: Side; usFirst?: boolean | null }
   | { type: 'place'; game: number; at: number; champion: string }
-  | { type: 'undo'; game: number }
+  | { type: 'undo'; game: number; to?: number } // to: how many steps stay
   | { type: 'clear'; game: number }
+  | { type: 'rehearse'; seed: number | null } // null: enter what the other team does by hand
+  | { type: 'again' } // the whole rehearsal once more
   | { type: 'lineup'; team: string; role: Role; player: string | null }
   | { type: 'pool'; player: string; champion: string; level: Level | null }
   | { type: 'resetPool'; player: string }
@@ -57,6 +60,9 @@ const freshGames = (): Game[] => Array.from({ length: 5 }, (_, i) => ({ usSide: 
 export const newSeries = (us: string, them: string, bestOf: BestOf = 5): Series => ({
   us, them, bestOf, games: freshGames(), target: 'best', wants: {},
 })
+
+/** Drafted again, a rehearsal shouldn't go the same way. */
+const otherLuck = (s: Series): Series => (s.rehearsal === undefined ? s : { ...s, rehearsal: (s.rehearsal + 1) % 2 ** 32 })
 
 const keyOf = (s: Series) => `${s.us} ${s.them}`
 const allOf = ({ series, shelf }: Work): Record<string, Series> => ({ ...shelf, [keyOf(series)]: series })
@@ -103,16 +109,31 @@ export function reduce(state: Saved, a: Action): Saved {
       return withSeries({ wants: { ...series.wants, [a.game]: { ...mine, [a.kind]: next } } })
     }
     case 'setup':
-      return withGame(a.game, (g) => ({ usSide: a.usSide ?? g.usSide, usFirst: a.usFirst === undefined ? g.usFirst : a.usFirst }))
-    case 'place':
-      return withGame(a.game, (g) => ({
+      return withGame(a.game, (g) => {
+        const usFirst = a.usFirst === undefined ? g.usFirst : a.usFirst
+        const turned = series.rehearsal !== undefined && (usFirst ?? true) !== (g.usFirst ?? true) // then what they did would be ours
+        return { usSide: a.usSide ?? g.usSide, usFirst, steps: turned ? [] : g.steps }
+      })
+    case 'place': {
+      const next = withGame(a.game, (g) => ({
         usFirst: g.usFirst ?? true,
         steps: a.at < g.steps.length ? g.steps.map((c, i) => (i === a.at ? a.champion : c)) : [...g.steps, a.champion],
       }))
+      // In a rehearsal the other team picks first in the next game, as in the simulator. The plan for it wants to know that now.
+      const { usFirst, steps } = next.series.games[a.game - 1], alternate = series.rehearsal !== undefined && a.at === steps.length - 1 && steps.length === 20
+      const games = next.series.games.map((g, i) => (alternate && i === a.game && g.usFirst === null ? { ...g, usFirst: !usFirst } : g))
+      return alternate ? { ...next, series: { ...next.series, games } } : next
+    }
     case 'undo':
-      return withGame(a.game, (g) => ({ steps: g.steps.slice(0, -1) }))
+      return withGame(a.game, (g) => ({ steps: g.steps.slice(0, a.to ?? -1) }))
     case 'clear':
-      return withGame(a.game, () => ({ steps: [] }))
+      return { ...state, series: otherLuck(withGame(a.game, () => ({ steps: [] })).series) }
+    case 'rehearse': {
+      const { rehearsal: _old, ...byHand } = series
+      return { ...state, series: a.seed === null ? byHand : { ...byHand, rehearsal: a.seed } }
+    }
+    case 'again':
+      return { ...state, series: otherLuck({ ...series, games: freshGames() }) }
     case 'lineup': {
       const { [a.role]: _old, ...rest } = edits.lineups[a.team] ?? {}
       const next = a.player ? { ...rest, [a.role]: a.player } : rest
@@ -194,8 +215,8 @@ export const lockedBefore = (meta: Meta, series: Series, n: number) =>
 /** What both teams banned in each game before game `n`. Teams often repeat a ban. */
 export const bansBefore = (meta: Meta, series: Series, n: number) => series.games.slice(0, n - 1).map((g) => bansOf(meta, g))
 
-export function planRequest(meta: Meta, series: Series, edits: Edits) {
-  const n = playedGames(series)
+/** What the server needs to know about a series after `n` games. */
+export function planRequest(meta: Meta, series: Series, edits: Edits, n = playedGames(series)) {
   const next = series.games[n]?.usFirst ?? null
   return {
     us: series.us,

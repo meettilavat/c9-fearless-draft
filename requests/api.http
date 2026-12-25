@@ -98,6 +98,10 @@ Content-Type: application/json
         const gains = response.body.targets.map((t) => t.lean - t.normal);
         client.assert(gains.length > 0 && gains[0] > 0, `Off comfort by role, more than normally: ${gains}`);
     });
+    const [target] = response.body.targets, list = target.order.map((c) => c.champion);
+    client.global.set("target", target.role);
+    client.global.set("take", list[0]);
+    client.global.set("list", JSON.stringify(list.slice(0, 3)));
 %}
 
 ### Plan it with what only a coach knows: Azir is disabled, and our top laner can play Teemo
@@ -201,6 +205,51 @@ Content-Type: application/json
         client.assert(turn.ours && turn.action === "ban" && turn.seq === 4);
         const gone = ["Rumble", "Ahri", "Vi", "Azir", "Jinx"];
         client.assert(suggested.length > 0 && !suggested.some((c) => gone.includes(c.champion)));
+    });
+%}
+
+### Our first pick: what does each of the first three champions on the plan's list do to the rest of the series?
+POST {{host}}/api/lookahead
+Content-Type: application/json
+
+{
+  "us": "{{us}}",
+  "them": "{{them}}",
+  "best_of": 5,
+  "role": "{{target}}",
+  "begins": "us",
+  "drafted": ["", "", "", "", "", ""],
+  "champions": {{list}}
+}
+
+> {%
+    client.test("Any of them pushes the target off comfort more often than leaving them all", () => {
+        const {base, options} = response.body;
+        client.assert(options.length === 3 && options.every((o) => o.off > base), `${options.map((o) => o.off)} instead of ${base}`);
+    });
+%}
+
+### What that did to the target once game 1 is drafted
+POST {{host}}/api/review
+Content-Type: application/json
+
+{
+  "us": "{{us}}",
+  "them": "{{them}}",
+  "best_of": 5,
+  "role": "{{target}}",
+  "played": [
+    {
+      "us": ["{{take}}", "Kindred", "Azir", "Sivir", "Rakan"],
+      "them": ["Garen", "Vi", "Ahri", "Jinx", "Rell"]
+    }
+  ]
+}
+
+> {%
+    client.test("It says what we took from them, and what that changed", () => {
+        const {took, off, without} = response.body.target;
+        client.assert(took.includes(client.global.get("take")) && off > without, `${off} instead of ${without} without ${took}`);
     });
 %}
 

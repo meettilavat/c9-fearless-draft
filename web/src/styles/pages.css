@@ -157,20 +157,14 @@ button.step:disabled { opacity: 1; }
 .bench small { display: block; }
 .picked { display: flex; align-items: center; gap: 12px; }
 .turn { display: grid; gap: 10px; align-content: start; justify-items: start; }
-.turn .gains { margin-top: 6px; }
 .options { justify-self: stretch; }
 .options li + li { border-top: 1px solid var(--rule); }
 .options button { display: grid; grid-template-columns: 42px minmax(0, 1fr) 40%; align-items: center; gap: 14px; width: 100%; padding: 7px 6px; border: 0; border-radius: 0; background: none; font-weight: 400; text-align: left; }
-.options[data-ours] button { grid-template-columns: 42px minmax(0, 1fr) 76px 84px; }
 .options button:hover { background: #eef1f3; }
 .options b { display: block; font-size: 18px; line-height: 1.25; }
 .options small { display: flex; flex-wrap: wrap; gap: 1px 8px; }
 .options small span { white-space: nowrap; }
 .options em { padding: 0 5px; font-style: normal; background: var(--mark); color: var(--ink); white-space: nowrap; }
-.options-head { display: grid; grid-template-columns: minmax(0, 1fr) 76px 84px; gap: 14px; padding: 0 6px 4px; font-size: 13px; line-height: 1.25; color: var(--ink-2); }
-.options-head span:first-child { grid-column: 2; }
-.options-head span, .figure { text-align: right; }
-.figure { font-size: 17px; font-variant-numeric: tabular-nums; }
 .tray { position: relative; max-width: none !important; margin: 34px calc(var(--pad) * -1) -48px; padding: 20px var(--pad) 28px; border-top: 1px solid var(--edge); border-radius: 0 0 7px 7px; background: linear-gradient(#fff, transparent 3px), #e9edf0; }
 .tray > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-bottom: 16px; }
 .tray input[type='search'] { width: min(100%, 370px); }
@@ -178,8 +172,6 @@ button.step:disabled { opacity: 1; }
 @media (max-width: 1080px) { .room { grid-template-columns: repeat(2, minmax(0, 1fr)); } .turn { grid-row: 1; grid-column: 1 / -1; } }
 @media (max-width: 640px) {
   .room { grid-template-columns: minmax(0, 1fr); }
-  .options[data-ours] button { grid-template-columns: 42px minmax(0, 1fr) 40px 52px; gap: 10px; }
-  .options-head { grid-template-columns: minmax(0, 1fr) 40px 52px; gap: 10px; align-items: end; }
 }
 
 /* ---- proof ---- */

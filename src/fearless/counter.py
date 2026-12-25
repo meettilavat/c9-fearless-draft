@@ -23,7 +23,7 @@ from . import meetings, planner, rosters
 from .config import ROLES
 from .data import Game, Store
 from .draft import DraftModel, bans_before, fearless_locks_before, state_from_game
-from .simulate import Lean, Runs, clear, off_comfort, simulate
+from .simulate import Lean, Runs, clear, off_comfort, share, simulate
 from .walk import map_days
 
 KEEP_OFF = -4.0  # log-odds at which a team hardly ever picks a champion
@@ -67,9 +67,9 @@ def answered(model: DraftModel, us: str, them: str, role: str, strength: str = "
     left, *then = planner.side_by_side(lambda plan: play(plan, answer), [plans[role], *turned])
     gains = {x: off(sim, x, after) - off(usual, x, after) for x, sim in zip(others, then)}
     best = max(gains, key=lambda x: gains[x].mean(), default=None)
-    out = {"them": them, "role": role, "strength": strength, "from": seen + 1, "runs": planner.RUNS, "answered": _r(off(left, role, late)), "next": None}
+    out = {"them": them, "role": role, "strength": strength, "from": seen + 1, "runs": planner.RUNS, "answered": share(off(left, role, late)), "next": None}
     if best and clear(gains[best]):
-        out["next"] = {"role": best, "from": games[after[0]] + 1, "normal": _r(off(usual, best, after)), "off": _r(off(then[others.index(best)], best, after))}
+        out["next"] = {"role": best, "from": games[after[0]] + 1, "normal": share(off(usual, best, after)), "off": share(off(then[others.index(best)], best, after))}
     return out
 
 
@@ -163,7 +163,7 @@ def on_stage(since: datetime = datetime(2025, 3, 1, tzinfo=timezone.utc), worker
         for who, is_short in (("short", True), ("others", False)):
             series, did, expected = (np.array(x) for x in zip(*((s, d, e) for s, a, short, d, e in rows if a == action and short == is_short)))
             pull = np.bincount(np.unique(series, return_inverse=True)[1], did - expected)  # one series' games aren't independent
-            out[f"{name}, {who}"] = {"n": len(did), "did": _r(did), "expected": _r(expected), "error": _r(np.sqrt((pull ** 2).sum()) / len(did))}
+            out[f"{name}, {who}"] = {"n": len(did), "did": share(did), "expected": share(expected), "error": share(np.sqrt((pull ** 2).sum()) / len(did))}
     return out
 
 
@@ -189,9 +189,6 @@ def _own_champions(store: Store, day: datetime, games: list[Game]) -> list[tuple
                          for r in np.flatnonzero(m.view(team).known & (comfort & there).any(1))]
     return rows
 
-
-def _r(x: np.ndarray) -> float:
-    return round(float(np.mean(x)), 3)
 
 
 def main() -> None:

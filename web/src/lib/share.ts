@@ -127,9 +127,11 @@ export function readPlan(x: unknown, meta: Meta): Plan {
   if (games.length < 5) bad()
   const aim = (v: unknown): Aim => ({ role: oneOf(object(v).role, ROLES), strength: oneOf<Strength>(object(v).strength, ['lean', 'commit']) })
   const planned = (v: unknown) => distinct(list(v, MOST.planned).map(champion))
-  const series: Required<Series> = { // Required: a field that isn't read here would get lost on the way
+  const luck = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 2 ** 32 ? (v as number) : bad())
+  const series: Required<Omit<Series, 'rehearsal'>> & Pick<Series, 'rehearsal'> = { // Required: a field that isn't read here would get lost on the way
     us, them, bestOf: oneOf<BestOf>(s.bestOf, [1, 3, 5]), games, target: s.target === null || s.target === 'best' ? s.target : aim(s.target),
     wants: map(s.wants, (game, w) => [oneOf(game, ['1', '2', '3', '4', '5']), { pick: planned(object(w).pick), ban: planned(object(w).ban) }]),
+    ...(s.rehearsal !== undefined && { rehearsal: luck(s.rehearsal) }), // plans from before there were rehearsals don't have one
   }
   const lineups = map(e.lineups, (t, roles) => [team(t), map(roles, (role, p) => [oneOf<string>(role, ROLES), player(p)])])
   const pools = map(e.pools, (p, levels) => [player(p), map(levels, (c, level) => [champion(c), oneOf<Level>(level, ['main', 'ready', 'off'])])])

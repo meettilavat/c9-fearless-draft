@@ -91,7 +91,8 @@ def places(x, champion, path=()):
 def test_no_page_expects_or_suggests_a_disabled_champion(model, teams, star):
     """Asks everything the app can ask with a coach's changes, so a new endpoint is covered as soon as there is one."""
     client, seen, others = TestClient(api.app), 0, [c for c in model.champions if c != star]
-    known = {"us": teams[0], "them": teams[1], "role": "mid", "first": "us", "game": {"us": others[:5], "them": others[5:10]}}
+    known = {"us": teams[0], "them": teams[1], "role": "mid", "first": "us", "game": {"us": others[:5], "them": others[5:10]},
+             "begins": "us", "champions": [star, *others[:3]]}  # the draft room has a test of its own for these two
     asks = [(route.path, body.model_fields) for route in api.app.routes if route.path.startswith("/api/")
             for body in get_type_hints(route.endpoint).values() if "edits" in getattr(body, "model_fields", ())]
     for path, fields in asks:

@@ -236,6 +236,11 @@ def clear(difference: np.ndarray) -> bool:
     return bool(mean >= LEAST and mean >= CLEAR * difference.std() / np.sqrt(len(difference)))
 
 
+def share(x: float | np.ndarray) -> float:
+    """The average of these, to a tenth of a percentage point."""
+    return round(float(np.mean(x)), 3)
+
+
 def comfort_left(model: DraftModel, team: str, locked: np.ndarray) -> np.ndarray:
     """(games, runs, 5) comfort champions each player still has when the game starts."""
     return np.einsum("gnc,rc->gnr", ~locked, model.comfort(team).astype(int))

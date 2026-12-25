@@ -9,14 +9,14 @@ import json
 from collections import OrderedDict
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import counter, follow, league, meetings, planner, practice, rosters, scouting
+from . import counter, follow, league, lookahead, meetings, planner, practice, rosters, scouting
 from .config import DEMO, PROJECT_ROOT, ROLES, SOURCE, shipped
 from .data import DRAFT_ORDER, Game, Series, Store, get_store
 from .draft import (COMFORT_GAMES, DraftModel, DraftState, ban_memory, bans_before, fearless_locks_before, get_model,
@@ -166,73 +166,79 @@ class PlanRequest(BaseModel):
         """What neither team can take any more: picked in an earlier game, or disabled."""
         return {c for g in self.played for c in (*g.us, *g.them)}.union(self.edits.disabled)
 
+    @property
+    def plans(self) -> planner.Wants:
+        """What the coach wants, with the games counted from 0 as the planner does."""
+        return {g - 1: w for g, w in self.wants.items()}
 
-_PLANS: OrderedDict[str, dict] = OrderedDict()
-
-
-@app.post("/api/plan")
-def series_plan(req: PlanRequest):
-    if len(req.played) >= req.best_of:
-        raise HTTPException(400, "The series is over")
-    if req.us == req.them:
-        raise HTTPException(400, "Pick two different teams")
-    key = req.model_dump_json()
-    if key not in _PLANS:
-        m = model_for(req.edits)
-        check_teams(m, req.us, req.them)
-        _PLANS[key] = planner.plan(m, req.us, req.them, req.best_of, len(req.played), req.gone,
-                                   {g - 1: w for g, w in req.wants.items()}, req.first,
-                                   past_bans=memory_of(req.us, req.them, [g.bans for g in req.played]))
-        _PLANS[key]["played"] = [{who: {r: c for c, r in m.assign_roles(team, picks).items()}
-                                  for who, team, picks in (("us", req.us, g.us), ("them", req.them, g.them))}
-                                 for g in req.played]
-        while len(_PLANS) > 64:
-            _PLANS.popitem(last=False)
-    _PLANS.move_to_end(key)
-    return _PLANS[key]
+    def so_far(self) -> dict:
+        """What earlier games mean for the next ones, the way the planner and the simulator take it."""
+        return {"best_of": self.best_of, "gone": self.gone, "past_bans": memory_of(self.us, self.them, [g.bans for g in self.played])}
 
 
-# ---- practice, and what they can do about our plan ------------------------------------------------------
-class CounterRequest(PlanRequest):
-    role: Literal["top", "jungle", "mid", "bot", "support"]  # the opposing player we go after
+Position = Literal["top", "jungle", "mid", "bot", "support"]
+
+
+class TargetRequest(PlanRequest):
+    role: Position | None = None  # the opposing player we go after
     strength: Literal["lean", "commit"] = "lean"
 
 
-_ANSWERS: OrderedDict[str, dict] = OrderedDict()
-
-
-def answer(question: str, req: PlanRequest, work: Callable[[DraftModel, dict], dict]) -> dict:
-    """`work` gets the model and what earlier games mean for the next ones. It takes a moment, so the last answers are kept."""
+def model_of(req: PlanRequest) -> DraftModel:
+    """The model with the coach's changes, as long as these two still have a game to play."""
     if len(req.played) >= req.best_of:
         raise HTTPException(400, "The series is over")
     if req.us == req.them:
         raise HTTPException(400, "Pick two different teams")
+    m = model_for(req.edits)
+    check_teams(m, req.us, req.them)
+    return m
+
+
+_ANSWERS: OrderedDict[str, Any] = OrderedDict()
+
+
+def answer(question: str, req: PlanRequest, work: Callable[[DraftModel], Any]) -> Any:
+    """Playing out series takes a moment, so the last answers are kept."""
     key = question + req.model_dump_json()
     if key not in _ANSWERS:
-        m = model_for(req.edits)
-        check_teams(m, req.us, req.them)
-        _ANSWERS[key] = work(m, {"best_of": req.best_of, "games_played": len(req.played), "first": req.first,
-                                 "gone": req.gone, "past_bans": memory_of(req.us, req.them, [g.bans for g in req.played])})
-        while len(_ANSWERS) > 64:
+        _ANSWERS[key] = work(model_of(req))
+        while len(_ANSWERS) > 128:
             _ANSWERS.popitem(last=False)
     _ANSWERS.move_to_end(key)
     return _ANSWERS[key]
 
 
+@app.post("/api/plan")
+def series_plan(req: PlanRequest):
+    def work(m: DraftModel) -> dict:
+        plan = planner.plan(m, req.us, req.them, games_played=len(req.played), wants=req.plans, first=req.first, **req.so_far())
+        return plan | {"played": [{who: {r: c for c, r in m.assign_roles(team, picks).items()}
+                                   for who, team, picks in (("us", req.us, g.us), ("them", req.them, g.them))} for g in req.played]}
+    return answer("plan", req, work)
+
+
+# ---- practice, and what they can do about our plan ------------------------------------------------------
 @app.post("/api/practice")
 def what_to_practice(req: PlanRequest):
     """Who can they run out of champions on our side, and which new champion would help most?"""
     ruled_out = {player: {c for c, level in levels.items() if level == "off"} for player, levels in req.edits.pools.items()}
-    return answer("practice", req, lambda m, series: practice.report(m, req.us, req.them, ruled_out=ruled_out, **series))
+    return answer("practice", req, lambda m: practice.report(m, req.us, req.them, games_played=len(req.played), first=req.first,
+                                                             ruled_out=ruled_out, **req.so_far()))
+
+
+class CounterRequest(TargetRequest):
+    role: Position
 
 
 @app.post("/api/counter")
 def what_if_they_see_it_coming(req: CounterRequest):
     """What is left of the plan if the other team answers it, and what we can do then."""
-    def work(m: DraftModel, series: dict) -> dict:
+    def work(m: DraftModel) -> dict:
         if not m.view(req.them).known[ROLES.index(req.role)]:
             raise HTTPException(400, "We don't know what that player can play yet")
-        return counter.answered(m, req.us, req.them, req.role, req.strength, wants={g - 1: w for g, w in req.wants.items()}, **series)
+        return counter.answered(m, req.us, req.them, req.role, req.strength, games_played=len(req.played), wants=req.plans, first=req.first,
+                                **req.so_far())
     return answer("counter", req, work)
 
 
@@ -253,6 +259,7 @@ class DraftRequest(BaseModel):
     bans_before: list[Bans] = Field(default_factory=list, max_length=5)  # the bans of those games, oldest first
     planned: list[str] = Field(default_factory=list, max_length=20)  # what the coach wants to do with this turn
     edits: Edits = Field(default_factory=Edits)
+    seed: int | None = Field(None, ge=0, lt=2**32)  # set when the other team drafts by itself: the luck it draws with
 
     @property
     def gone(self) -> set[str]:
@@ -268,8 +275,40 @@ def draft(req: DraftRequest):
     state = DraftState(blue, red, [(a.action, a.side, a.champion) for a in req.actions], req.gone, req.first_side,
                        memory_of(req.us, req.them, req.bans_before))
     gone = req.gone | {a.champion for a in req.actions}
-    return {**m.advise(state, req.us_side, planned=tuple(req.planned)), "pools": {"us": m.pools(req.us, gone), "them": m.pools(req.them, gone)},
-            "roles": {side: m.assign_roles(state.team_for(side), state.picks(side)) for side in ("blue", "red")}}
+    advice = {**m.advise(state, req.us_side, planned=tuple(req.planned)), "pools": {"us": m.pools(req.us, gone), "them": m.pools(req.them, gone)},
+              "roles": {side: m.assign_roles(state.team_for(side), state.picks(side)) for side in ("blue", "red")}}
+    if req.seed is not None and advice["turn"] and not advice["turn"]["ours"]:
+        advice["reply"] = lookahead.reply(m, state, req.seed, len(req.bans_before))
+    return advice
+
+
+class AheadRequest(CounterRequest):
+    begins: Literal["us", "them"]  # who opens this draft. `first` is what the plan knew about that before
+    drafted: list[str] = Field(default_factory=list, max_length=len(DRAFT_ORDER))  # the draft so far, "" for a missed ban
+    champions: list[str] = Field(max_length=5)  # what we could pick or ban now
+    rank: bool = False  # the best first, for when the plan's champion for this game is gone
+
+
+@app.post("/api/lookahead")
+def look_ahead(req: AheadRequest):
+    """What each of these champions does to the rest of the series if we pick, or ban, it now."""
+    m, plan = model_of(req), PlanRequest(**{name: getattr(req, name) for name in PlanRequest.model_fields})
+    # The target's champions in the plan's order. That's the same for the whole draft.
+    theirs = answer(f"pool, {req.role}", plan, lambda m: lookahead.pool(m, req.us, req.them, req.role, games_played=len(req.played),
+                                                                       wants=req.plans, first=req.first, **req.so_far()))
+    return lookahead.ahead(m, req.us, req.them, theirs, req.role, req.drafted, req.begins, req.champions, req.strength,
+                           games_played=len(req.played), wants=req.plans, rank=req.rank, **req.so_far())
+
+
+@app.post("/api/review")
+def look_back(req: TargetRequest):
+    """What the last finished draft did to the target, and who ended up off comfort."""
+    if not req.played:
+        raise HTTPException(400, "No game has been drafted yet")
+    m = model_for(req.edits)
+    check_teams(m, req.us, req.them)
+    return lookahead.review(m, req.us, req.them, [{"us": g.us, "them": g.them} for g in req.played], req.role, req.strength,
+                            wants=req.plans, first=req.first, **req.so_far())
 
 
 # ---- following a series -------------------------------------------------------------------------------
