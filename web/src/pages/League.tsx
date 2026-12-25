@@ -54,7 +54,6 @@ function Teams({ board, first, stopped }: { board: Board; first: string[]; stopp
   const next = teams.find(({ id }) => !board.rows[id])?.id
   const working = !stopped && 'Working it out'
   const we = board.ours?.players[0]
-  const others = board.ours?.opponents
   const lines = teams.map(({ id, name }) => {
     const row = board.rows[id]
     const target = row?.targets[0]
@@ -69,7 +68,7 @@ function Teams({ board, first, stopped }: { board: Board; first: string[]; stopp
   const above = we ? teams.filter(({ id }) => (board.rows[id].targets[0]?.lean ?? -1) >= we.lean).length : lines.length
   lines.splice(above, 0, (
     <Line key={us.id} team={us} who={we} ours note={board.ours ? 'Nobody we know enough about' : next === undefined && working}>
-      {we && <small>{we.named === others ? `All ${others} others` : `${we.named} of the ${others} others`} would go after them. <a href="#/practice">What to practice</a></small>}
+      {we && <small>Our most exposed player, on average against the {board.ours!.opponents} others. <a href="#/practice">What to practice</a></small>}
     </Line>
   ))
   return (

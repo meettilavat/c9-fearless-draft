@@ -287,7 +287,7 @@ def plan_series(
 @tool("The whole league at a glance")
 def league_overview(us: Us = None, best_of: Literal[1, 3, 5] = 5) -> str:
     """Where would every team in our league break if we met it? Whom to go after on each one, how often that player would
-    end up off comfort and what to take, the easiest first. And the other way round: whom of ours the others would go after.
+    end up off comfort and what to take, the easiest first. And the other way round: which of ours is the most exposed.
 
     Use it for a season or a week with several opponents. For one of them, plan_series says what to take and ban.
     """
@@ -314,8 +314,8 @@ def league_overview(us: Us = None, best_of: Literal[1, 3, 5] = 5) -> str:
     back = api.our_own_row(api.LeagueRequest(us=a, best_of=best_of))
     if back["players"]:
         most = back["players"][0]
-        out += ["", f"On our side, {most['player']} ({most['role']}) is the first choice of {most['named']} of the "
-                    f"{back['opponents']} others, and off comfort {pct(most['lean'])} as their target, on average."]
+        out += ["", f"On our side, {most['player']} ({most['role']}) is the most exposed: off comfort {pct(most['lean'])} as their "
+                    f"target, on average against the {back['opponents']} others."]
     return "\n".join([*out, "", f"{SIMULATED} {OFF_COMFORT}"])
 
 

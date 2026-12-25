@@ -120,9 +120,9 @@ def league_row(req: LeagueRow):
 
 @app.post("/api/league/ours")
 def our_own_row(req: LeagueRequest):
-    """The other way round: which of our players would the rest of the league go after?"""
-    others = [t["id"] for t in our_league(req)["teams"]]
-    return league.ours(league_row(LeagueRow(us=t, them=req.us, best_of=req.best_of, edits=req.edits)) for t in others)
+    """The other way round: how far could the rest of the league push each of our players?"""
+    m, others = model_for(req.edits), our_league(req)["teams"]
+    return league.ours(league.row(planner.plan(m, t["id"], req.us, req.best_of, runs=league.OUR_RUNS)) for t in others)
 
 
 # ---- series plan ------------------------------------------------------------------------------------

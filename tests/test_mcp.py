@@ -143,7 +143,7 @@ def test_the_whole_league(ask, foxes, kestrel):
     often = [float(x) for x in re.findall(r"\), ([\d.]+)%, or", text)]
     assert len(lines) == len(often) == 9 and often == sorted(often, reverse=True)
     us = api.our_own_row(api.LeagueRequest(us=foxes, best_of=3))["players"][0]
-    assert f"{us['player']} ({us['role']}) is the first choice of {us['named']} of the 9 others" in text
+    assert f"{us['player']} ({us['role']}) is the most exposed: off comfort {mcp_server.pct(us['lean'])}" in text
     one = api.league_row(api.LeagueRow(us=foxes, them=kestrel, best_of=1))["take"]
     assert f"Take {mcp_server.listed(one, 'or')}." in ask("league_overview", best_of=1), "one game has room for one of them"
 

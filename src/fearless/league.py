@@ -1,7 +1,7 @@
 """The whole league at a glance: where would each team break if we met it, and where do we?
 
-Nothing is simulated here a second time. A row is the Plan page's own answer for one opponent, cut down to a line, so the two
-always say the same. Turned around, that answer says which of our players an opponent would go after.
+A row is the Plan page's own answer for one opponent, cut down to a line, so the two always say the same. Our own row turns
+that around: how far could the others push each of our players, on average?
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from .draft import DraftModel
 
 SEASON = timedelta(days=150)  # who was knocked out before the last split is still in the league, who left after last season isn't
 SPLIT_GAMES = 15  # guests and national teams play fewer
+OUR_RUNS = 500  # simulated series per opponent for our own row. It averages them all, so it's as exact as the others
 
 
 def rivals(store: Store, model: DraftModel, reported: dict[str, dict], us: str) -> dict:
@@ -53,14 +54,13 @@ def row(plan: dict) -> dict:
 
 
 def ours(rows: Iterable[dict]) -> dict:
-    """Which of our players everybody else would go after. `rows` are the opponents' plans against us."""
+    """How far the rest of the league could push each of our players, the most exposed first, as on the Practice page. `rows`
+    are the opponents' plans against us. Whom each of them would choose is often a close call, so that isn't counted."""
     rows = [r for r in rows if r["targets"]]
-    first = Counter(r["targets"][0]["role"] for r in rows)
     everyone = [t for r in rows for t in r["targets"]]
     players = []
     for role in {t["role"]: 0 for t in everyone}:
         mine = [t for t in everyone if t["role"] == role]
-        players.append({"role": role, "player": mine[0]["player"], "named": first[role],
-                        **{k: round(mean(t[k] for t in mine), 3) for k in ("normal", "lean")}})
-    players.sort(key=lambda p: (-p["named"], -p["lean"]))
+        players.append({"role": role, "player": mine[0]["player"], **{k: round(mean(t[k] for t in mine), 3) for k in ("normal", "lean")}})
+    players.sort(key=lambda p: -p["lean"])
     return {"opponents": len(rows), "late": rows[0]["late"] if rows else [], "players": players}

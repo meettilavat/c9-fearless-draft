@@ -113,11 +113,9 @@ def test_a_changed_pool_changes_the_row(everyone):
 def test_the_league_looks_back_at_us(everyone):
     ours = ask("/api/league/ours", us="t0", best_of=3)
     plans = [ask("/api/plan", us=t["id"], them="t0", best_of=3) for t in everyone["teams"]]
-    assert ours["opponents"] == 9 == sum(p["named"] for p in ours["players"])
-    first = ours["players"][0]
-    assert first["named"] == sum(p["targets"][0]["role"] == first["role"] for p in plans) == max(p["named"] for p in ours["players"])
-    for p in ours["players"]:
-        assert p["lean"] == pytest.approx(mean(next(t["lean"] for t in plan["targets"] if t["role"] == p["role"]) for plan in plans), abs=1e-3)
+    assert ours["opponents"] == 9 and [p["lean"] for p in ours["players"]] == sorted((p["lean"] for p in ours["players"]), reverse=True)
+    for p in ours["players"]:  # from fewer simulated series than those plans
+        assert p["lean"] == pytest.approx(mean(next(t["lean"] for t in plan["targets"] if t["role"] == p["role"]) for plan in plans), abs=0.03)
     nobody = {"targets": [], "late": [3]}
     assert league.ours([nobody]) == {"opponents": 0, "late": [], "players": []}, "nobody knows what we can play"
 

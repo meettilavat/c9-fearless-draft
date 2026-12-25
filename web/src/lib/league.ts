@@ -18,7 +18,7 @@ export interface Board {
   season: string | null // the season whose line-ups were reported, such as "LCS 2027"
   teams: Rival[]
   rows: Record<string, Row>
-  ours: { opponents: number; players: (Exposure & { named: number })[] } | null // named: how many teams would go after them
+  ours: { opponents: number; players: Exposure[] } | null // on average against all of them, the most exposed first
 }
 
 const boards = new Map<string, Board>() // as far as they have got, for a coach who leaves the page and comes back
@@ -31,10 +31,6 @@ async function* fill(us: string, bestOf: BestOf, edits: Edits, board?: Board): A
   yield (board ??= { ...(await ask<Board>('/api/league', our)), rows: {}, ours: null })
   for (const { id } of board.teams)
     if (!board.rows[id]) yield (board = { ...board, rows: { ...board.rows, [id]: await ask<Row>('/api/league/row', { ...our, them: id }) } })
-  for (const { id } of board.teams) {
-    await ask('/api/league/row', { ...our, us: id, them: us }) // the last question is about all of these
-    yield board
-  }
   if (board.teams.length) yield { ...board, ours: await ask<Board['ours']>('/api/league/ours', our) }
 }
 

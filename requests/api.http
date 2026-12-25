@@ -80,9 +80,9 @@ Content-Type: application/json
 {"us": "{{us}}", "best_of": 3}
 
 > {%
-    client.test("Every opponent goes after one of us", () => {
+    client.test("The most exposed of us comes first", () => {
         const {opponents, players} = response.body;
-        client.assert(players.reduce((sum, p) => sum + p.named, 0) === opponents);
+        client.assert(opponents > 0 && players.every((p, i) => !i || p.lean <= players[i - 1].lean));
     });
 %}
 
