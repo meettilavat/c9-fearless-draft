@@ -128,7 +128,8 @@ def league_row(req: LeagueRow):
 def our_own_row(req: LeagueRequest):
     """The other way round: how far could the rest of the league push each of our players?"""
     m, others = model_for(req.edits), our_league(req)["teams"]
-    return league.ours(league.row(planner.plan(m, t["id"], req.us, req.best_of, runs=league.OUR_RUNS)) for t in others)
+    off = set(req.edits.disabled)
+    return league.ours(league.row(planner.plan(m, t["id"], req.us, req.best_of, gone=off, runs=league.OUR_RUNS)) for t in others)
 
 
 # ---- series plan ------------------------------------------------------------------------------------

@@ -147,6 +147,8 @@ def test_the_whole_league(ask, foxes, kestrel):
     assert f"{us['player']} ({us['role']}) is the most exposed: off comfort {mcp_server.pct(us['lean'])}" in text
     one = api.league_row(api.LeagueRow(us=foxes, them=kestrel, best_of=1))["take"]
     assert f"Take {mcp_server.listed(one, 'or')}." in ask("league_overview", best_of=1), "one game has room for one of them"
+    text = ask("league_overview", best_of=1, disabled=[one[0].lower()])
+    assert f"Neither team can pick or ban {one[0]}." in text and text.count(one[0]) == 1
 
 
 def test_what_to_practice(ask, foxes, kestrel):
@@ -166,9 +168,6 @@ def test_disabled_champions_are_out_for_both_teams(ask, plan):
     learn = re.search(r"Start with (.+?) for ", ask("what_to_practice", them="kestrel"))[1]
     text = ask("what_to_practice", them="kestrel", disabled=[learn])
     assert f"Neither team can pick or ban {learn}." in text and text.count(learn) == 1
-    take = re.search(r"Kestrel Point: .+? Take (.+?),", ask("league_overview", best_of=1))[1]
-    text = ask("league_overview", best_of=1, disabled=[take])
-    assert f"Neither team can pick or ban {take}." in text and text.count(take) == 1
     likely = re.findall(r"^- (.+?) for .*%$", ask("draft_next", them="kestrel", our_side="red"), re.M)
     left = re.findall(r"^- (.+?) for .*%$", ask("draft_next", them="kestrel", our_side="red", disabled=likely[:2]), re.M)
     assert likely[2:] == left[:4] and not {*likely[:2]} & {*left}

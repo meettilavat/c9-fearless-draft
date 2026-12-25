@@ -311,19 +311,20 @@ def league_overview(us: Us = None, best_of: Literal[1, 3, 5] = 5, disabled: Disa
     Use it for a season or a week with several opponents. For one of them, plan_series says what to take and ban, and whom
     our drafting changes most.
     """
-    m, a, (edits, without) = live(), team_id(us), left_out(disabled)
-    ours = {"us": a, "best_of": best_of, "edits": edits}
-    league = api.our_league(api.LeagueRequest(**ours))
+    m, a = live(), team_id(us)
+    edits, without = left_out(disabled)
+    our = {"us": a, "best_of": best_of, "edits": edits}
+    league = api.our_league(api.LeagueRequest(**our))
     if not league["teams"]:
         raise ToolError(f"{m.team_name(a)} isn't in a league that is still being played, so there is nobody to compare.")
-    rows = [api.league_row(api.LeagueRow(**ours, them=t["id"])) for t in league["teams"]]
+    rows = [api.league_row(api.LeagueRow(**our, them=t["id"])) for t in league["teams"]]
     known = sorted((r for r in rows if r["targets"]), key=lambda r: -r["targets"][0]["lean"])
     unknown = [f"{u['player']} ({r['team']['name']})" for r in rows for u in r["unknown"]]
     late = rows[0]["late"]
     lean = "take one of their champions and ban another" if best_of == 1 else f"take one of their champions per game and ban one from game {late[0]} on"
     out = [f"{m.team_name(a)} against every other team in the {league['league']}, best of {best_of}. "
-           f"{rows[0]['runs']} simulated series per option.{without} The line-ups are "
-           + (f"the ones reported for {league['season']}." if league["season"] else "from each team's last match in the data."),
+           f"{rows[0]['runs']} simulated series per option. The line-ups are "
+           + (f"the ones reported for {league['season']}." if league["season"] else "from each team's last match in the data.") + without,
            "", f"The most exposed player on each team, and how often they are off comfort in {game_range(late)} if we lean in "
                f"({lean}), or if we draft normally:"]
     for r in known:
@@ -332,7 +333,7 @@ def league_overview(us: Us = None, best_of: Literal[1, 3, 5] = 5, disabled: Disa
                    + (f" Take {listed(r['take'], 'or') if best_of == 1 else ', then '.join(r['take'])}." if r["take"] else ""))
     if unknown:
         out.append(f"Not counted, because their pools are unknown: {listed(unknown)}.")
-    back = api.our_own_row(api.LeagueRequest(**ours))
+    back = api.our_own_row(api.LeagueRequest(**our))
     if back["players"]:
         most = back["players"][0]
         out += ["", f"On our side, {most['player']} ({most['role']}) is the most exposed: off comfort {pct(most['lean'])} as their "
