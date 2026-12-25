@@ -43,13 +43,16 @@ def rivals(store: Store, model: DraftModel, reported: dict[str, dict], us: str) 
 
 
 def row(plan: dict) -> dict:
-    """A plan in one line: whom it goes after, how often each of them would be off comfort late in the series, and which of
-    the best target's champions it takes first."""
+    """A plan in one line: how often each of their players is off comfort late in the series if we go after them, the most
+    exposed first, and which of that player's champions we take. `best` is whom the plan itself suggests: the one our drafting
+    changes most, which is somebody else if the most exposed would run out anyway."""
     them = plan["teams"][1]
     names = {p["role"]: p["player"] for p in them["players"]}
+    targets = sorted(plan["targets"], key=lambda t: -t["lean"])
     return {"team": {"id": them["id"], "name": them["name"]}, "late": plan["late"], "runs": plan["runs"],
-            "targets": [{"role": t["role"], "player": names[t["role"]], "normal": t["normal"], "lean": t["lean"]} for t in plan["targets"]],
-            "take": [c["champion"] for t in plan["targets"][:1] for c in t["order"][:3]],
+            "targets": [{"role": t["role"], "player": names[t["role"]], "normal": t["normal"], "lean": t["lean"]} for t in targets],
+            "best": plan["targets"][0]["role"] if targets else None,
+            "take": [c["champion"] for t in targets[:1] for c in t["order"][:3]],
             "unknown": [{"role": p["role"], "player": p["player"]} for p in them["players"] if not p["known"]]}
 
 

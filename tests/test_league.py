@@ -92,10 +92,21 @@ def test_a_row_says_what_the_plan_says(everyone):
     began = len(api._PLANS)
     plan = ask("/api/plan", us=us, them=them, best_of=3, played=[], wants={}, first=None, edits={"lineups": {}, "pools": {}})
     assert len(api._PLANS) == began, "it was asked the same question"
-    assert [(t["role"], t["normal"], t["lean"]) for t in row["targets"]] == [(t["role"], t["normal"], t["lean"]) for t in plan["targets"]]
+    most_exposed = sorted(plan["targets"], key=lambda t: -t["lean"])
+    assert [(t["role"], t["normal"], t["lean"]) for t in row["targets"]] == [(t["role"], t["normal"], t["lean"]) for t in most_exposed]
+    assert row["best"] == plan["targets"][0]["role"], "whom the Plan page chooses by itself"
     names = {p["role"]: p["player"] for p in plan["teams"][1]["players"]}
     assert all(t["player"] == names[t["role"]] for t in row["targets"]) and row["late"] == plan["late"] and row["runs"] == plan["runs"]
     assert len(row["take"]) == 3 and [[c] for c in row["take"]] == [[c for c, _ in game] for game in plan["boards"][f"{row['targets'][0]['role']}:lean"]["take"]]
+
+
+def test_a_row_names_the_most_exposed_player_even_if_the_plan_suggests_another():
+    """Somebody who would run out anyway is still the first to run out."""
+    players = [{"role": role, "player": name, "known": True} for role, name in (("bot", "Bo"), ("support", "Su"))]
+    targets = [{"role": "support", "normal": 0.35, "lean": 0.75, "order": [{"champion": "Karma"}]},
+               {"role": "bot", "normal": 0.72, "lean": 0.96, "order": [{"champion": c} for c in ("Ezreal", "Caitlyn", "Jinx", "Vayne")]}]
+    row = league.row({"teams": [None, {"id": "t9", "name": "Them", "players": players}], "late": [3, 4, 5], "runs": 9, "targets": targets})
+    assert [t["player"] for t in row["targets"]] == ["Bo", "Su"] and row["best"] == "support" and row["take"] == ["Ezreal", "Caitlyn", "Jinx"]
 
 
 def test_a_changed_pool_changes_the_row(everyone):

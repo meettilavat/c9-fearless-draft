@@ -286,10 +286,11 @@ def plan_series(
 
 @tool("The whole league at a glance")
 def league_overview(us: Us = None, best_of: Literal[1, 3, 5] = 5) -> str:
-    """Where would every team in our league break if we met it? Whom to go after on each one, how often that player would
-    end up off comfort and what to take, the easiest first. And the other way round: which of ours is the most exposed.
+    """Where would every team in our league break if we met it? Which of their players runs out of champions first if we go
+    after them, how often and what to take, the easiest first. And the other way round: which of ours is the most exposed.
 
-    Use it for a season or a week with several opponents. For one of them, plan_series says what to take and ban.
+    Use it for a season or a week with several opponents. For one of them, plan_series says what to take and ban, and whom
+    our drafting changes most.
     """
     m, a = live(), team_id(us)
     league = api.our_league(api.LeagueRequest(us=a))
@@ -303,7 +304,7 @@ def league_overview(us: Us = None, best_of: Literal[1, 3, 5] = 5) -> str:
     out = [f"{m.team_name(a)} against every other team in the {league['league']}, best of {best_of}. "
            f"{rows[0]['runs']} simulated series per option. The line-ups are "
            + (f"the ones reported for {league['season']}." if league["season"] else "from each team's last match in the data."),
-           "", f"The best target on each team, and how often they are off comfort in {game_range(late)} if we lean in "
+           "", f"The most exposed player on each team, and how often they are off comfort in {game_range(late)} if we lean in "
                f"({lean}), or if we draft normally:"]
     for r in known:
         top = r["targets"][0]

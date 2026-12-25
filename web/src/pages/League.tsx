@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Role } from '../lib/api'
 import { day, gameRange, pct, roleName } from '../lib/format'
 import { easiest, ranked, useLeague, type Board, type Exposure, type Rival } from '../lib/league'
 import { useApp } from '../lib/series'
@@ -35,7 +36,7 @@ export function League() {
         </h1>
         <button type="button" onClick={() => window.print()} disabled={!board?.ours}>Print</button>
         <p className="lead">
-          {board && `Every other team in the ${board.league}: whom we’d go after, and which of their champions to take${single ? '' : ', one per game'}. `}
+          {board && `Every other team in the ${board.league}: whom we can push furthest off their champions, and which to take${single ? '' : ', one per game'}. `}
           Off comfort means on a champion that player has picked fewer than three times on stage.
         </p>
       </header>
@@ -58,7 +59,7 @@ function Teams({ board, first, stopped }: { board: Board; first: string[]; stopp
     const row = board.rows[id]
     const target = row?.targets[0]
     return (
-      <Line key={id} team={{ id, name }} who={target} first={!!target && first.includes(target.player)} note={id === next ? working : row && 'Nobody we know enough about'}>
+      <Line key={id} team={{ id, name }} who={target} best={row?.best} first={!!target && first.includes(target.player)} note={id === next ? working : row && 'Nobody we know enough about'}>
         {row?.take.map((c) => <Magnet key={c} name={c} size={44} />)}
         {row && <span className="paper">{list(row.take)}</span>}
         {target && !row.take.length && <small>None of ours can play their champions</small>}
@@ -77,7 +78,7 @@ function Teams({ board, first, stopped }: { board: Board; first: string[]; stopp
         <thead>
           <tr>
             <th scope="col">Team</th>
-            <th scope="col">Whom to go after</th>
+            <th scope="col">{series.bestOf === 1 ? 'Easiest to push' : 'Runs out first'}</th>
             <th scope="col">Off comfort in {any ? gameRange(any.late) : 'late games'}<small aria-hidden="true"><i className="tick" />if we draft normally</small></th>
             <th scope="col">{series.bestOf === 1 ? 'Take one of these' : 'Take, one per game'}</th>
           </tr>
@@ -89,16 +90,20 @@ function Teams({ board, first, stopped }: { board: Board; first: string[]; stopp
   )
 }
 
-function Line({ team, who, first, ours, note, children }: { team: Rival; who?: Exposure; first?: boolean; ours?: boolean; note: ReactNode; children: ReactNode }) {
+function Line({ team, who, best, first, ours, note, children }: { team: Rival; who?: Exposure; best?: Role | null; first?: boolean; ours?: boolean; note: ReactNode; children: ReactNode }) {
   const { us, dispatch } = useApp()
   const choose = () => {
     if (!ours) dispatch({ type: 'teams', us: us.id, them: team.id })
+  }
+  const goAfter = () => {
+    choose()
+    if (!ours) dispatch({ type: 'target', target: who!.role === best ? 'best' : { role: who!.role, strength: 'lean' } })
   }
   const [after, normally] = who ? [`${pct(who.lean)} if ${ours ? 'they' : 'we'} go after ${who.player}`, `${pct(who.normal)} if ${ours ? 'they' : 'we'} draft normally`] : []
   return (
     <tr data-first={first || undefined} data-ours={ours || undefined}>
       <th scope="row">{ours ? <>{team.name}<small>That’s us</small></> : <a href="#/scout/report" onClick={choose}>{team.name}</a>}</th>
-      <td>{who ? <><a className="who" href={ours ? '#/practice' : '#/plan'} onClick={choose}>{who.player}</a> <small>{roleName[who.role]}</small></> : <small>{note}</small>}</td>
+      <td>{who ? <><a className="who" href={ours ? '#/practice' : '#/plan'} onClick={goAfter}>{who.player}</a> <small>{roleName[who.role]}</small></> : <small>{note}</small>}</td>
       <td>{who && <><Stroke value={who.lean} mark={who.normal} tip={`${after}\n${normally}`} /><span className="sr">{normally}</span></>}</td>
       <td>{children}</td>
     </tr>
@@ -111,7 +116,7 @@ function Fine({ board }: { board: Board }) {
   const unknown = board.teams.flatMap(({ id, name }) => board.rows[id]?.unknown.map((p) => `${p.player ?? 'the new player'} (${name})`) ?? [])
   return (
     <p className="hint">
-      <span className="screen">Click a player for the plan against that team, or a team for its scouting report. </span>
+      <span className="screen">Click a player for the plan against them, or a team for its scouting report. </span>
       {any && `Simulated: we take one of that player’s champions ${series.bestOf === 1 ? 'and ban another' : `in every game and ban one from game ${any.late[0]} on`}. Otherwise both teams draft the way they have on stage. `}
       A point or two is noise, and none of this says who wins.{' '}
       {board.season ? `Line-ups are the ones reported for ${board.season}. ` : `Line-ups are from each team’s last match in the data, up to ${day(meta.data.to)}, so later moves are missing. `}

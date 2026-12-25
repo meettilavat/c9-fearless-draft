@@ -9,7 +9,8 @@ export interface Row {
   team: Rival
   late: number[]
   runs: number
-  targets: Exposure[] // the best one to go after comes first
+  targets: Exposure[] // the most exposed first
+  best: Role | null // whom the Plan page chooses by itself: the one our drafting changes most
   take: string[] // that player's champions to take, one per game
   unknown: { role: Role; player: string | null }[]
 }

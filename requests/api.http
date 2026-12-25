@@ -67,9 +67,9 @@ Content-Type: application/json
 {"us": "{{us}}", "them": "{{them}}", "best_of": 3}
 
 > {%
-    client.test("The best target loses the most comfort", () => {
-        const gains = response.body.targets.map((t) => t.lean - t.normal);
-        client.assert(gains.length > 0 && gains[0] > 0, `Off comfort, more than normally: ${gains}`);
+    client.test("The most exposed player comes first", () => {
+        const {targets} = response.body;
+        client.assert(targets.length > 0 && targets.every((t, i) => !i || t.lean <= targets[i - 1].lean));
     });
 %}
 

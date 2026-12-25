@@ -114,7 +114,7 @@ def our_league(req: LeagueRequest):
 
 @app.post("/api/league/row")
 def league_row(req: LeagueRow):
-    """One opponent in a line: whom the plan against them goes after. The plan itself is ready after this."""
+    """One opponent in a line: who runs out first if we go after them. The plan itself is ready after this."""
     return league.row(series_plan(PlanRequest(**dict(req))))
 
 
