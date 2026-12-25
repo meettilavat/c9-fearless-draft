@@ -33,7 +33,7 @@
     "series_opp_ban": 0.2695
   },
   "temperature": {
-    "pick": 1.15,
-    "ban": 1.15
+    "pick": 1.25,
+    "ban": 1.1
   }
 }
