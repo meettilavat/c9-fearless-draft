@@ -46,7 +46,6 @@ BAN_FEATURES = ["meta_short", "meta_long", "team_habit", "target_habit", "banned
 NOW, LATELY, TIMING, PLAYED = 7, 60, 30, 120
 OWN_LEAGUE = 8  # a game between two teams of the team's own league counts this many times for what is popular
 LATEST_PATCH = 2  # and a game on the latest patch this many times
-SAME_LEAGUE = {"LTA North": "LCS", "LTA South": "CBLOL"}  # what they were called in 2025
 # Draft slots grouped into phases a champion tends to be drafted in (blind early vs counter late).
 SLOT_GROUPS = ("b1", "p1", "p2", "p3", "p4", "b2", "p5", "p6", "p7")
 SLOT_OF_STEP = [0] * 6 + [1, 2, 2, 3, 3, 4] + [5] * 4 + [6, 7, 7, 8]
@@ -201,10 +200,9 @@ class DraftModel:
                     if d.action == "pick":
                         gone[g.series_id].add(d.champion)
                         self.team_pick[d.team_id][d.champion] += lately
-            league = SAME_LEAGUE.get(g.league, g.league)
             for t in (g.blue, g.red):
                 self.team_w[t] += lately
-                leagues[t][league] += 1
+                leagues[t][g.league_now] += 1
                 roles = {p.role: p.player_id for p in g.picks if p.team_id == t and p.role and "test" not in p.player.lower()}
                 if len(roles) == 5:
                     self.lineup[t] = roles
