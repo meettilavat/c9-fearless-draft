@@ -18,7 +18,6 @@ from . import planner
 from .config import ROLES
 from .data import Game, Series, get_store
 from .draft import DraftModel, get_model
-from .simulate import simulate
 
 
 def best_of(series: Series) -> int:
@@ -52,12 +51,9 @@ def look_back(model: DraftModel, series: Series, us: str, them: str, runs: int =
     players = [_player(model, games, us, them, r, targets.get(role), [f[r] for f in forecast]) for r, role in enumerate(ROLES)]
     call = targets and plan["targets"][0]["role"]
     if call:
-        named = players[ROLES.index(call)]
-        for strength, key in ((None, "took_normal"), ("lean", "took_lean")):
-            lean = planner.make_lean(model, them, list(range(length)), length, call if strength else None)
-            sim = simulate(model, us, them, length, runs // 2, seed=11, lean=lean)
-            theirs = model.comfort(them)[ROLES.index(call)][sim.played[0, :len(games)]]  # (games, runs, our five picks)
-            named[key] = round(float(theirs.sum((0, 2)).mean()), 1)
+        r = ROLES.index(call)
+        for board, key in (("none", "took_normal"), (f"{call}:lean", "took_lean")):
+            players[r][key] = round(sum(game[r] for game in plan["boards"][board]["took"][:len(games)]), 1)
     return {"series_id": series.series_id, "date": morning(series).date().isoformat(), "stage": series.stage, "best_of": length,
             "score": [series.wins(us), series.wins(them)], "late": plan["late"], "call": call or None, "players": players}
 

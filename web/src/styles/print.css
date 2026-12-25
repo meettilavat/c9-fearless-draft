@@ -6,7 +6,7 @@
   :root { --pad: 0px; --board: #fff; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body { background: #fff; font-size: 11px; line-height: 1.3; }
-  .screen, header.frame, footer.frame, .files, .scout-tools, .intro, .targets, .order, .add, .popover, .tip, .tray, .draft-head .choice, .call .choice, .call .big ~ p,
+  .screen, header.frame, footer.frame, .files, .scout-tools, .intro, .targets, .order, .add, .popover, .tip, .tray, .draft-head .choice, .call .choice, .call > .big ~ p,
   .sheet > header, .games .ours th small, .games .blank span, button.plain, .back { display: none; }
   .surface { margin: 0; padding: 0; border: 0; min-height: 0; }
   .fresh[data-loading] { opacity: 1; }
@@ -17,7 +17,8 @@
   h2, h3 { break-after: avoid; }
   .demo { margin-bottom: 6px !important; padding: 2px 6px; font-size: 10px; }
   .aim { display: block; margin: 4px 0 0; }
-  .call { display: flex; align-items: baseline; gap: 12px; }
+  .call { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+  .per-game { width: 100%; }
   .big, .big b { font-size: 13px; letter-spacing: 0; }
   .sheet { margin-top: 8px; }
   .scroll { overflow: visible; }
@@ -38,6 +39,7 @@
   .wants { gap: 3px; min-height: 0; }
   .wants .magnet { --size: 20px !important; }
   .wants .paper { width: 100%; font-weight: 700; }
+  .wants > b, .per-game > :not(p) { display: none; }
   .magnet .face { box-shadow: none; }
   .magnet[data-planned] .face { box-shadow: 0 0 0 2px var(--mark), 0 0 0 3px var(--ink); }
   .magnet[data-gone]::after { animation: none; }

@@ -220,7 +220,7 @@ def plan_series(
         target: Annotated[str | None, Field(
             description="Player or role to go after. Leave it out for the best one")] = None,
         how_hard: Annotated[Literal["lean in", "all in"], Field(
-            description="How much our picks lean to their champions")] = "lean in",
+            description="How many of our bans go at them in each late game: one, or three for all in")] = "lean in",
         picks_first: Annotated[Literal["us", "them"] | None, Field(
             description="Who picks first in the next game, if known")] = None,
         our_plan: Annotated[list[Wish] | None, Field(
@@ -264,7 +264,7 @@ def plan_series(
                    else f"The price: our own players are off comfort {whole(cost * 100)} points more often."),
             f"Take one of their champions in every game, and if it's gone the next one: {', '.join(order[:len(games) + 3])}. "
             f"They are what {name} would fall back on in {late}, and our players can play them." if order
-            else f"None of our players can play one of {name}'s champions, so leaning in changes little.",
+            else f"None of our players can play one of {name}'s champions, so only bans can take them away.",
             "", f"Game by game, {how_hard} on {name}:"]
     for i, g in enumerate(games):
         take = listed(f"{c}{'' if there == 1 else f' (still there in {pct(there)} of the series)'}" for c, there in board["take"][i])
@@ -274,8 +274,9 @@ def plan_series(
                    f"Take {take if board['take'][i] else 'what we want'}."
                    + (f" Ban {shares(board['ban'][i])}." if board["ban"][i] else ""))
     out.append("The percentage behind a ban is how often we ban that champion in the simulated series."
-               + (f" Bans go at {name} from game {plan['late'][0]} on, because earlier ones made no difference in the "
-                  "simulations." if games[0] < plan["late"][0] else ""))
+               + (f" From game {plan['late'][0]} on {count(plan['bans'][hard], 'ban')} per game "
+                  f"{'goes' if plan['bans'][hard] == 1 else 'go'} at {name}. Earlier ones would do less: a banned champion "
+                  "is back in the next game." if games[0] < plan["late"][0] else ""))
     for when, rows in (("first", "gain_first"), ("second", "gain_second")):
         gains = (plan["first_pick"] or {}).get(rows)
         if gains:
