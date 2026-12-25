@@ -337,6 +337,11 @@ class DraftModel:
         best = max(_perms(len(idx)), key=lambda p: sum(score[r, j] for j, r in enumerate(p)))
         return {self.champions[i]: ROLES[r] for i, r in zip(idx, best)}
 
+    def could_play(self, team: str, picks: list[str]) -> np.ndarray:
+        """(5, n) True where a champion suits a role that still needs one, with the picks so far where `assign_roles` puts them."""
+        taken = self.assign_roles(team, picks).values()
+        return (self.role_dist > 0.15) & np.array([[role not in taken] for role in ROLES])
+
     # ---- features -------------------------------------------------------------------------------
     # One method per group, by what the columns depend on. Open roles come as (5,) or (m, 5) of 0/1 -> (n,) or (m, n).
     def _fixed(self, action: str, me: TeamView, opp: TeamView) -> dict[str, np.ndarray]:
@@ -437,9 +442,11 @@ class DraftModel:
     def advise(self, state: DraftState, us_side: str, top: int = 6, planned: tuple[str, ...] = ()) -> dict:
         """What the opponent is likely to do and what is worth taking for us.
 
-        On our turn champions are ordered by two numbers the coach can see: how much we want one (`ours`) and how
-        much they do (`theirs`). A pick both gives us the champion and takes it from them, so they add up. A ban
-        takes it from both teams, so ours counts against it. Champions the coach already put in the plan come first.
+        On our turn only champions count that suit a role that still needs one: ours for a pick, theirs for a ban. They are
+        ordered by how much we want one (`ours`) and how much they do (`theirs`). A pick both gives us the champion and takes
+        it from them, so the two add up, as long as our player has had it on stage. Nobody picks a champion they can't
+        play to keep it from the others. A ban takes it from both teams, so ours counts against it. Champions the coach
+        already put in the plan come first.
         """
         them_side = other(us_side)
         turn = state.next_turn()
@@ -455,11 +462,14 @@ class DraftModel:
             out["predicted"] = [self.describe(i, owner, state, probability=p[i]) for i in np.argsort(-p)[:top]]
             out["suggested"] = []
         else:
-            value = ours + theirs if phase == "pick" else theirs - ours
             owner = us_side if phase == "pick" else them_side
-            gone = state.unavailable()
-            first = [self.cidx[c] for c in dict.fromkeys(planned) if c in self.cidx and c not in gone]
-            order = first + [i for i in np.argsort(-value) if i not in first][:top]
+            view, could = self.view(state.team_for(us_side)), self.could_play(state.team_for(owner), state.picks(owner))
+            knows = (could & ((view.games > 0) | ~view.known[:, None])).any(0)
+            value = ours + theirs * knows if phase == "pick" else theirs - ours
+            fits, gone = could.any(0), state.unavailable()
+            suits = [i for i in np.argsort(-value) if fits[i] and self.champions[i] not in gone]
+            first = [self.cidx[c] for c in dict.fromkeys(planned) if self.cidx.get(c) in suits]
+            order = first + [i for i in suits if i not in first][:top]
             out["suggested"] = [self.describe(i, owner, state, ours=ours[i], theirs=theirs[i]) for i in order] if turn else []
             out["predicted"] = [self.describe(i, them_side, state, probability=theirs[i])
                                 for i in np.argsort(-theirs)[:top] if theirs[i] > 0]
@@ -468,10 +478,9 @@ class DraftModel:
     def describe(self, i: int, owner_side: str, state: DraftState, **numbers: float) -> dict:
         """A champion with the facts a coach would ask for: who would play it, and how it has been doing."""
         c, team = self.champions[i], state.team_for(owner_side)
-        open_ = OPEN_ROLES[self._open(state, owner_side) or ALL_OPEN]
-        view = self.view(team)
-        fit = open_ * self.role_dist[:, i] * (0.2 + (view.games[:, i] >= COMFORT_GAMES) + view.share[:, i])
-        role = ROLES[int(fit.argmax())]
+        view, could = self.view(team), self.could_play(team, state.picks(owner_side))[:, i]
+        fit = self.role_dist[:, i] * (0.2 + (view.games[:, i] >= COMFORT_GAMES) + view.share[:, i])
+        role = ROLES[int((fit * could if could.any() else fit).argmax())]
         player = self.lineup.get(team, {}).get(role)
         e = self.player_pool.get(player or "", {}).get(c)
         return {"champion": c, "role": role, "player": self.player_name.get(player or ""),

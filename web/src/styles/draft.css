@@ -1,0 +1,54 @@
+/* ---- draft room: whom we go after, and who drafts. Both rows keep their height once the draft is on, so nothing jumps ---- */
+.draft-head { min-height: 50px; margin-bottom: 8px; }
+.draft-head .files { gap: 10px 22px; }
+.draft-goal { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 32px; min-height: 40px; margin-bottom: 18px; }
+.draft-goal > p:not(.goal) { color: var(--ink-2); }
+.draft-goal > .files { width: 100%; justify-content: flex-start; gap: 10px 22px; margin: 0; }
+.goal { font-size: 20px; font-weight: 700; }
+.goal select { field-sizing: content; margin-inline: 3px; font-weight: 700; }
+.goal small { margin-left: 14px; font-size: 16px; font-weight: 400; }
+
+/* ---- draft room: our turn ---- */
+.drafting { grid-template-areas: 'left turn right'; }
+.drafting > .turn { grid-area: turn; min-height: 470px; }
+.drafting > .bench:nth-child(2) { grid-area: left; }
+.drafting > .bench:nth-child(3) { grid-area: right; }
+.news { font-weight: 600; }
+.offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block: 2px 4px; }
+.drafting .options button, .options .base { grid-template-columns: 42px minmax(0, 1fr) 34%; min-height: 57px; }
+.drafting .options button > span:nth-child(2):last-child { grid-column: 2 / -1; }
+.drafting .options li:not(:first-child) .stroke::before { background: var(--frame); }
+.options .same { font-size: 16px; color: var(--ink-2); }
+.options .ahead { display: grid; align-content: center; height: calc(var(--rows) * 58px); padding-left: 62px; color: var(--ink-2); }
+.options .base { display: grid; align-items: center; gap: 14px; min-height: 46px; padding: 4px 6px; color: var(--ink-2); }
+.options .base span:first-child { grid-column: 2; }
+.else { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+.shelf { display: contents; }
+
+/* ---- draft room: what is left ---- */
+.drafting .bench li[data-target] .name { margin-bottom: 4px; background: var(--mark); box-shadow: 0 0 0 4px var(--mark); }
+
+/* ---- after a draft, and after the last one ---- */
+.review { display: grid; gap: 12px; margin-bottom: 4px; }
+.final { display: grid; gap: 14px; justify-items: start; margin-top: 30px; }
+.final .lead { margin: -4px 0 0; }
+.ran-out { margin-top: 14px; }
+.ran-out th, .ran-out td { vertical-align: middle; }
+.ran-out th small { display: block; font-weight: 400; }
+.ran-out td > .magnet-item { float: left; margin-right: 10px; }
+.ran-out td > span:last-child { display: grid; justify-items: start; min-height: 40px; align-content: center; line-height: 1.25; }
+.ran-out em { font-style: normal; background: var(--frame); box-shadow: 0 0 0 3px var(--frame); }
+.ran-out [data-target] em, .ran-out [data-target] th b { background: var(--mark); box-shadow: 0 0 0 3px var(--mark); }
+
+@media (max-width: 1080px) {
+  .drafting { grid-template-areas: 'turn turn' 'left right'; }
+  .drafting > .turn { min-height: 0; }
+}
+@media (max-width: 640px) {
+  .drafting { grid-template-areas: 'turn' 'left' 'right'; }
+  .ran-out th, .ran-out td { padding: 8px 2px; }
+  .ran-out thead span, .ran-out td > span:last-child > span, .ran-out em span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ran-out td > .magnet-item { float: none; margin: 0; }
+  .ran-out td > span:last-child { min-height: 24px; justify-items: center; }
+  .ran-out td:not(:last-child) { text-align: center; }
+}

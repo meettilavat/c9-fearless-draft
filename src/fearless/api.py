@@ -8,13 +8,14 @@ from __future__ import annotations
 import json
 from collections import OrderedDict
 from datetime import datetime
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import follow, meetings, planner, practice, rosters, scouting
+from . import follow, lookahead, meetings, planner, practice, rosters, scouting
 from .config import DEMO, PROJECT_ROOT, RESULTS_PATH, ROLES, SOURCE
 from .data import DRAFT_ORDER, Game, Series, Store, get_store
 from .draft import (COMFORT_GAMES, DraftModel, DraftState, ban_memory, bans_before, fearless_locks_before, get_model,
@@ -189,6 +190,7 @@ class DraftRequest(BaseModel):
     bans_before: list[Bans] = Field(default_factory=list, max_length=5)  # the bans of those games, oldest first
     planned: list[str] = Field(default_factory=list, max_length=20)  # what the coach wants to do with this turn
     edits: Edits = Field(default_factory=Edits)
+    seed: int | None = Field(None, ge=0, lt=2**32)  # set when the other team drafts by itself: the luck it draws with
 
 
 @app.post("/api/draft")
@@ -199,8 +201,45 @@ def draft(req: DraftRequest):
     state = DraftState(blue, red, [(a.action, a.side, a.champion) for a in req.actions], set(req.locked), req.first_side,
                        memory_of(req.us, req.them, req.bans_before))
     gone = set(req.locked) | {a.champion for a in req.actions}
-    return {**m.advise(state, req.us_side, planned=tuple(req.planned)), "pools": {"us": m.pools(req.us, gone), "them": m.pools(req.them, gone)},
-            "roles": {side: m.assign_roles(state.team_for(side), state.picks(side)) for side in ("blue", "red")}}
+    advice = {**m.advise(state, req.us_side, planned=tuple(req.planned)), "pools": {"us": m.pools(req.us, gone), "them": m.pools(req.them, gone)},
+              "roles": {side: m.assign_roles(state.team_for(side), state.picks(side)) for side in ("blue", "red")}}
+    if req.seed is not None and advice["turn"] and not advice["turn"]["ours"]:
+        advice["reply"] = lookahead.reply(m, state, req.seed, len(req.bans_before))
+    return advice
+
+
+class TargetRequest(PlanRequest):
+    role: Literal["top", "jungle", "mid", "bot", "support"] | None = None  # the opposing player we go after
+    strength: Literal["lean", "commit"] = "lean"
+
+
+class AheadRequest(TargetRequest):
+    role: Literal["top", "jungle", "mid", "bot", "support"]
+    first: Literal["us", "them"]
+    drafted: list[str] = Field(default_factory=list, max_length=len(DRAFT_ORDER))  # the next game so far, "" for a missed ban
+
+
+@app.post("/api/lookahead")
+def look_ahead(req: AheadRequest):
+    """What each of the target's champions does to the rest of the series if we pick, or ban, it now."""
+    if len(req.played) >= req.best_of:
+        raise HTTPException(400, "The series is over")
+    m = model_for(req.edits)
+    check_teams(m, req.us, req.them)
+    return lookahead.ahead(m, req.us, req.them, req.role, req.drafted, req.first, req.strength, req.best_of, len(req.played),
+                           {c for g in req.played for c in (*g.us, *g.them)}, {g - 1: w for g, w in req.wants.items()},
+                           memory_of(req.us, req.them, [g.bans for g in req.played]))
+
+
+@app.post("/api/review")
+def look_back(req: TargetRequest):
+    """What the last finished draft did to the target, and who ended up off comfort."""
+    if not req.played:
+        raise HTTPException(400, "No game has been drafted yet")
+    m = model_for(req.edits)
+    check_teams(m, req.us, req.them)
+    return lookahead.review(m, req.us, req.them, [{"us": g.us, "them": g.them} for g in req.played], req.role, req.strength, req.best_of,
+                            {g - 1: w for g, w in req.wants.items()}, req.first, memory_of(req.us, req.them, [g.bans for g in req.played]))
 
 
 # ---- following a series -------------------------------------------------------------------------------
