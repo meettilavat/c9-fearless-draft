@@ -302,7 +302,8 @@ def test_the_order_matters(model):
         plan = planner.one_per_game(pool[::-1], list(range(5)), 5)
         other = simulate(model, US, THEM, 5, 1000, seed=11, lean=planner.make_lean(model, list(range(5)), plan))
         gain.append(t["lean"] - off_comfort(model, THEM, other.played[1])[late][..., ROLES.index(t["role"])].mean())
-        assert t["normal"] + 0.05 < t["lean"] < t["commit"] and t["cost"]["lean"] < 0.05
+        assert t["normal"] + 0.05 < t["lean"] < t["commit"]
+        assert p["boards"][f"{t['role']}:lean"]["all_us"] < p["boards"]["none"]["all_us"] + 0.05
     assert np.mean(gain) > 0.03
 
 

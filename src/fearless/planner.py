@@ -22,16 +22,23 @@ import numpy as np
 
 from .config import ROLES
 from .draft import COMFORT_GAMES, DraftModel
-from .simulate import Lean, Runs, off_comfort, simulate
+from .simulate import Lean, Runs, clear, off_comfort, simulate
 
 Wants = dict[int, dict]  # what we want in each game: {"pick": [...], "ban": [...]}, and more in one_per_game()
 STRENGTH = {"lean": 1, "commit": 3}  # how many of our bans go at the target in each late game
 RUNS = 2000  # simulated series per option. The sampling error of a percentage is then about one point
+PRICE = 0.045  # what a plan costs one of our players is worth saying from this share of the games on. Nobody drops a plan for less
 
 
 def late_games(best_of: int) -> list[int]:
     """The game numbers (from 0) where Fearless bites: 3 to 5 in a best of 5, 2 and 3 in a best of 3."""
     return {5: [2, 3, 4], 3: [1, 2]}.get(best_of, [0])
+
+
+def games_left(best_of: int, played: int) -> tuple[list[int], list[int]]:
+    """The games still to play (numbers from 0), and which of those are the late ones."""
+    games = list(range(played, best_of))
+    return games, [i for i, g in enumerate(games) if g in late_games(best_of)] or [len(games) - 1]
 
 
 def who_plays(model: DraftModel, team: str, i: int) -> dict:
@@ -158,6 +165,20 @@ def _first_pick(model: DraftModel, sim: Runs) -> dict:
     return {"gain_first": rows(1), "gain_second": rows(-1)}
 
 
+def _price(normal: np.ndarray, now: np.ndarray, games: list[int], late: list[int]) -> dict | None:
+    """Who of ours pays most for a plan: how much more often they are off comfort, and in which games most of all.
+
+    Both arrays say who of our five is off comfort: (games, runs, 5). An average over the five would hide the price, because
+    the others usually gain more than that. None if it's little or could be noise.
+    """
+    more = now.astype(np.float32) - normal
+    r = int(more.mean((0, 1)).argmax())
+    if more[..., r].mean() < PRICE or not clear(more[..., r].mean(0)):
+        return None
+    early = late[0] > 0 and clear(more[:late[0], :, r].mean(0) - more[late, :, r].mean(0))
+    return {"role": ROLES[r], "more": round(float(more[..., r].mean()), 3), "most_in": [g + 1 for g in games[:late[0]]] if early else []}
+
+
 def players(model: DraftModel, team: str) -> list[dict]:
     known = model.view(team).known
     out = []
@@ -184,8 +205,7 @@ def plan(model: DraftModel, us: str, them: str, best_of: int = 5, games_played: 
     All options are simulated with the same luck, so the differences between them are clearer than each number alone.
     """
     runs = runs or RUNS
-    games = list(range(games_played, best_of))
-    late = [i for i, g in enumerate(games) if g in late_games(best_of)] or [len(games) - 1]
+    games, late = games_left(best_of, games_played)
     known = model.view(them).known
 
     def play(plan: Wants) -> tuple[Runs, dict]:
@@ -193,10 +213,16 @@ def plan(model: DraftModel, us: str, them: str, best_of: int = 5, games_played: 
         return sim, _board(model, us, them, sim, late, [plan.get(g, {}) for g in games])
 
     usual, normal = play(wants or {})
+    before = off_comfort(model, us, usual.played[0])
     pools = {role: theirs(model, us, them, role, usual, late, gone or set()) for r, role in enumerate(ROLES) if known[r]}
+
+    def go_after(option: tuple[str, str]) -> tuple[dict, dict | None]:
+        role, strength = option
+        sim, board = play(one_per_game(pools[role], games, best_of, strength, wants))
+        return board, _price(before, off_comfort(model, us, sim.played[0]), games, late)
     options = [(role, strength) for role in pools for strength in STRENGTH]
-    played = side_by_side(lambda option: play(one_per_game(pools[option[0]], games, best_of, option[1], wants))[1], options)
-    boards = {"none": normal, **{f"{role}:{strength}": board for (role, strength), board in zip(options, played)}}
+    played = dict(zip(options, side_by_side(go_after, options)))
+    boards = {"none": normal, **{f"{role}:{strength}": board for (role, strength), (board, _) in played.items()}}
     targets = []
     for r, role in enumerate(ROLES):
         if not known[r]:
@@ -204,7 +230,7 @@ def plan(model: DraftModel, us: str, them: str, best_of: int = 5, games_played: 
         rows = {s: boards[f"{role}:{s}"] for s in STRENGTH}
         targets.append({"role": role, "order": take_order(pools[role]), "normal": normal["late_them"][r],
                         **{s: b["late_them"][r] for s, b in rows.items()},
-                        "cost": {s: round((b["all_us"] or 0) - (normal["all_us"] or 0), 3) for s, b in rows.items()}})
+                        "cost": {s: played[role, s][1] for s in STRENGTH}})
     # Best target first: who does our drafting change most? Between similar gains, the more exposed player.
     targets.sort(key=lambda t: -(t["lean"] - t["normal"] + 0.1 * t["lean"]))
     return {"games": [g + 1 for g in games], "late": [games[i] + 1 for i in late], "runs": runs, "best_of": best_of, "bans": STRENGTH,

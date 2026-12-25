@@ -9,6 +9,7 @@ from fearless.config import ROLES
 from fearless.data import get_store
 from fearless.draft import get_model
 from fearless.rosters import Edits, apply_edits
+from fearless.simulate import LEAST
 
 US, THEM = "t0", "t1"
 client = TestClient(app)
@@ -57,7 +58,7 @@ def test_suggestions_are_champions_a_player_could_add(model, report):
         assert len(off) <= practice.TRY and off == sorted(off)
         for c in p["learn"]:
             assert not model.comfort(US)[r, model.cidx[c["champion"]]] and model.role_dist[r, model.cidx[c["champion"]]] > 0.15
-            assert c["drop"] >= practice.LEAST and c["off"] < p["now"] and 0 <= c["there"] <= c["free"] <= 1
+            assert c["drop"] >= LEAST and c["off"] < p["now"] and 0 <= c["there"] <= c["free"] <= 1
         assert not p["then"] or (p["then"]["champion"] == names(p["learn"])[1] and p["then"]["off"] < p["learn"][0]["off"])
     assert report["answer"]["role"] == next(p["role"] for p in report["players"] if p["learn"])
 

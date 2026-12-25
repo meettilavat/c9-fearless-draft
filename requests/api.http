@@ -87,6 +87,19 @@ Content-Type: application/json
     });
 %}
 
+### What if they see it coming: they open every late game with one of the mid laner's champions
+POST {{host}}/api/counter
+Content-Type: application/json
+
+{"us": "{{us}}", "them": "{{them}}", "best_of": 5, "role": "mid", "strength": "commit"}
+
+> {%
+    client.test("There is a next player to go after, and it isn't the mid laner", () => {
+        const {role, answered, next} = response.body;
+        client.assert(next && next.role !== role && next.off > next.normal, `${answered}, then ${JSON.stringify(next)}`);
+    });
+%}
+
 ### What our own players should practice before that series
 POST {{host}}/api/practice
 Content-Type: application/json
