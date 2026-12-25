@@ -68,7 +68,7 @@ function Teams({ board, first, stopped }: { board: Board; first: string[]; stopp
   const above = we ? teams.filter(({ id }) => (board.rows[id].targets[0]?.lean ?? -1) >= we.lean).length : lines.length
   lines.splice(above, 0, (
     <Line key={us.id} team={us} who={we} ours note={board.ours ? 'Nobody we know enough about' : next === undefined && working}>
-      {we && <small>Our most exposed player, on average against the {board.ours!.opponents} others. <a href="#/practice">What to practice</a></small>}
+      {we && <small>On average against the {board.ours!.opponents} others. <a href="#/practice">What to practice</a></small>}
     </Line>
   ))
   return (
