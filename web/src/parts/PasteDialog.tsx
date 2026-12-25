@@ -147,7 +147,7 @@ export function PasteDialog({ from, onClose }: { from?: { team: string; role: Ro
   )
 }
 
-interface StageGames { usual: Role | null; champions: { champion: string; games: number }[] }
+interface StageGames { roles: Role[]; champions: { champion: string; games: number }[] }
 
 /** What the paste does to one player's pool, champion by champion. */
 function Preview({ person, stage, wish, changes, onStage }: {
@@ -161,7 +161,7 @@ function Preview({ person, stage, wish, changes, onStage }: {
   const { data, error } = useQuery<StageGames>(`/api/players/${encodeURIComponent(person.id)}`)
   useEffect(() => {
     // stage games in another role don't count here, as everywhere else in the app
-    if (data) onStage(person.id, data.usual && data.usual !== person.role ? {} : Object.fromEntries(data.champions.map((c) => [c.champion, c.games])))
+    if (data) onStage(person.id, data.roles.length && !data.roles.includes(person.role) ? {} : Object.fromEntries(data.champions.map((c) => [c.champion, c.games])))
   }, [data, person, onStage])
   if (!stage) return <p className={error ? 'problem' : 'empty'} role={error ? 'alert' : undefined}>{error ?? `Looking up ${person.name}’s stage games`}</p>
   const now = edits.pools[person.id], before = comfortOf(now, stage, meta.comfort_games).length

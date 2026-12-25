@@ -107,7 +107,7 @@ function Named({ d, e }: { d: Results; e: Evidence }) {
     <section className="claim">
       <div>
         <h2>The player it tells you to go after is off comfort about as often as it says</h2>
-        <p>For every best of 3 and 5 we made the plan again, for both teams, from what was known that morning.</p>
+        <p>For every best of 3 and 5 in these sets we made the plan again, for both teams, from what was known that morning.</p>
         <p>
           Worlds 2026, the world championship, is the strictest of these tests: the app was made from matches that ended before it began. There it
           expected too much. The players it named were off comfort in {worlds.named.off} of {worlds.named.of} late games, and it had

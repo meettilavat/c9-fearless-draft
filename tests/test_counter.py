@@ -108,9 +108,13 @@ def test_the_answer_is_the_plan_played_against_theirs(model, plan, strength):
     usual = simulate(model, US, THEM, runs=planner.RUNS, seed=11)
 
     def played(x, answer=None):
-        ours = planner.one_per_game(planner.theirs(model, US, THEM, x, usual, [2, 3, 4], set()), games, 5, strength)
-        if answer and x != role:  # once we have seen game 3
-            ours = {g: (first if g < 3 else ours)[g] for g in games}
+        pool, now = planner.theirs(model, US, THEM, x, usual, [2, 3, 4], set()), games
+        if answer and x != role:  # once we have seen game 3, and without what we took until then
+            taken = {c for g in (0, 1, 2) for c in first[g]["theirs"]}
+            pool, now = [c for c in pool if c["champion"] not in taken], [3, 4]
+        ours = planner.one_per_game(pool, now, 5, strength)
+        if now != games:
+            ours |= {g: first[g] for g in (0, 1, 2)}
         leans = (planner.make_lean(model, games, x) for x in (ours, answer or {}))
         return ours, simulate(model, US, THEM, runs=planner.RUNS, seed=11, lean=next(leans), their_lean=next(leans))
 
@@ -298,3 +302,11 @@ def test_the_plan_names_who_pays(model, monkeypatch):
             else:
                 assert more.mean(0).max() < 0.03
     assert False in seen
+
+
+def test_turning_to_somebody_else_starts_with_their_best_champion():
+    """We only go after them from game 4 on, so games 1 to 3 of their plan aren't lost on the way."""
+    pool = [{"champion": c, "can": True, "comfort": True, "player": p} for c, p in zip("ABCDE", ("Ann", "Bo", "Cy", "Di", "Ed"))]
+    first = {g: {"pick": [], "theirs": [c]} for g, c in enumerate("AXYZW")}
+    turned = counter.turn_to(pool, first, 2, list(range(5)), 5)
+    assert [turned[g]["theirs"] for g in range(5)] == [["A"], ["X"], ["Y"], ["B"], ["C"]]

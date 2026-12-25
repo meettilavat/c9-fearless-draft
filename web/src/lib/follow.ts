@@ -33,10 +33,11 @@ export interface NextPlan {
   game: number
   late: number[]
   targets: Target[] // whom to go after, best first
+  players: Record<string, ByRole<string>> // who plays, by team. Not always who began the series
   ours: ByRole<number> // how often our own players would be off comfort
   seconds: number
 }
-export interface Played { side: Side; role: Role; player: string; champion: string; games_before: number; off: boolean }
+export interface Played { side: Side; role: Role; player: string; champion: string; games_before: number; off: boolean; known: boolean }
 export type Message =
   | Start
   | { kind: 'draft'; game: number; blue: string; red: string; first: Side; wait: number | null }

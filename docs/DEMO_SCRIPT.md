@@ -52,9 +52,11 @@ green checks, a query from `sql/scouting.sql` with its result, and Junie answeri
 - **Why two sources?** GRID's licence doesn't allow hosting its data. Leaguepedia's does, with credit. GRID also has
   gold, times and the recorded feeds. The two never mix, and the second one is where we checked what we saw in the
   first.
-- **What if the other team does the same, or sees it coming?** Then it's worse than no plan, and the page says so.
-  Against LYON it drops from 62% to 21% if they spend their first pick on it from game 3 on. A team that saves one
-  player leaves the other four alone, so the page names who comes next.
+- **What if the other team does the same, or sees it coming?** If they do the same to us, it still works, but one of
+  ours is just as exposed. If they see it coming, most answers leave part of it. Only spending their first pick on it in
+  every late game takes it below what drafting as usual would give, and the page says so. Against LYON it drops from 62%
+  to 21% if they spend their first pick on it from game 3 on. A team that saves one player leaves the other four alone,
+  so the page names who comes next.
 - **How do you know the model isn't just listing popular champions?** It's measured against exactly that. A list of the
   most popular champions for the open roles has the real pick among its first five 44% of the time in GRID's games and
   45% in the public record. The app has it 53% and 56% of the time.

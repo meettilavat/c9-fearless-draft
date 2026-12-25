@@ -90,9 +90,9 @@ never change the ranking. They're fitted on 2026 up to the day before Worlds, so
 nothing was fitted to.
 
 **Disabled and new champions.** A champion that Riot has taken out of pro play for a while can be named once, and then
-neither team picks or bans it in any plan, draft or report. One without stage games plays the role of whoever the coach
-gives it to, with no popularity and no history. Simulated drafts then pick it in under 1% of series, and in about 99%
-when it's planned.
+neither team picks or bans it in any plan or draft the coach makes. One without stage games plays the role of whoever
+the coach gives it to, with no popularity and no history. Simulated drafts then pick it in under 1% of series, and in
+about 99% when it's planned.
 
 ## 3. Playing out a series
 
@@ -163,8 +163,8 @@ would have been worth elsewhere the simulation can't say. With five bans a game 
 by going all in, because only three bans come before their first pick.
 
 Then it's our turn. A team that opens with one player's champions leaves the other four alone, so from the next game on
-we go after somebody else. In games 4 and 5 the second target is then off comfort 62% of the time if we lean in and 82%
-if we go all in, where drafting as usual gives 43% (45%, 65% and 30% on the public record). `counter.py` works out both
+we go after somebody else. In games 4 and 5 the second target is then off comfort 66% of the time if we lean in and 83%
+if we go all in, where drafting as usual gives 43% (48%, 66% and 30% on the public record). `counter.py` works out both
 for every plan, and the Plan page says so under it.
 
 Few teams do this yet. In games 2 to 5 since March 2025 we looked at players who had lost three or more comfort

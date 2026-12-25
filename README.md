@@ -66,9 +66,10 @@ is a sheet for each game with what we take, what we ban and what every player st
 the plan, and the whole series is simulated again.
 
 And if they see it coming? If LYON uses its first pick on Naak Nako's champions from game 3 on, the 62% drops to 21%.
-That's less than without a plan, and it's no exception: over all pairs of LCS teams it goes from 39% without a plan to
-64% with one, and to 9% if they answer like this. It costs them their first pick in every late game, and it leaves their
-other four players alone. So the page says what's left of the plan, and names the player to go after next.
+That's less than when nobody plans anything, and it's no exception: over all pairs of LCS teams it goes from 39% without
+a plan to 64% with one, and to 9% if they answer like this. Of the five answers we tried, only this one does that. It
+costs them their first pick in every late game, and it leaves their other four players alone. So the page says what's
+left of the plan, and names the player to go after next.
 
 **Draft** follows the real thing, with either side picking first. Type three letters and press Enter. For up to three of
 the target's champions that we could take now it plays the rest of the series out, so a coach sees what this pick does
@@ -97,14 +98,14 @@ been tested on 728 recorded series, not yet on a live one.
 
 ![The Watch page after game 4 of that Worlds series: what every player has left for game 5, six champions for Blaber among them, and the plan to go after Yike](docs/img/watch.png)
 
-**Proof** shows how often all of this is right. You can replay any real series next to what the app expected, or choose
-two teams and see what the plan would have said before each of their series.
+**Proof** shows how often all of this is right. You can replay a team's latest series next to what the app expected, or
+choose two teams and see what the plan would have said before each of their series.
 
 **What only a coach knows** goes in by hand. Paste champion pools straight from Google Sheets, Excel or a chat: Fearless
 shows what it read and what would change before anything does, and one click takes it back. Click any player to change a
 line-up or a pool, for example after scrims. If Riot takes a champion out of pro play for a while, name it once on the
-Plan page, and neither team picks or bans it in any plan, draft or report. A plan travels as a link. It sits in the part
-of the address that browsers don't send to a server, and anyone with the link can see the pools in it.
+Plan page, and neither team picks or bans it in any plan or draft you make. A plan travels as a link. It sits in the
+part of the address that browsers don't send to a server, and anyone with the link can see the pools in it.
 
 The LCS line-ups for 2027 are typed in from public reports, and so are the pools of ten players who changed leagues or
 roles or are new to these leagues. Each one has its source.
@@ -139,11 +140,11 @@ was settled before we saw a result.
 ![The Proof page: how often players were off comfort by how many of their champions the other team had taken, in the series where we saw it and in those where we checked it](docs/img/proof.png)
 
 **What it doesn't do.** It can't show that off comfort loses games. Weaker teams have more players off comfort and lose
-more, but from one game to the next in the same series it made no clear difference to who won, or to gold. What a coach
-gets is a say in what the other team has left to play. It doesn't predict who wins either. Knowing the draft barely
-improved on a plain team rating (64.2% of winners right instead of 63.8%), so there is no win probability anywhere in
-the app. It can't see scrims or solo queue. And no team has used a plan in a real match yet. What lost champions do to a
-player is measured. How many more a team takes by following the plan is a simulation.
+more, but from one game to the next in the same series it made no clear difference to who won. It didn't cost players
+gold in lane either. What a coach gets is a say in what the other team has left to play. It doesn't predict who wins
+either. Knowing the draft barely improved on a plain team rating (64.2% of winners right instead of 63.8%), so there is
+no win probability anywhere in the app. It can't see scrims or solo queue. And no team has used a plan in a real match
+yet. What lost champions do to a player is measured. How many more a team takes by following the plan is a simulation.
 
 [METHODOLOGY.md](METHODOLOGY.md) has the full approach, every result, and the ideas we tested and dropped.
 
@@ -162,10 +163,10 @@ browser demo is the same Python in a web worker, through Pyodide. The server wri
 plans, line-up changes and notes on pools stay in the browser.
 
 ```bash
-uv run pytest                 # 274 tests, most of them on a made-up league
+uv run pytest                 # 288 tests, most of them on a made-up league
 uv run fearless-backtest      # play 2026 back again
 uv run fearless-evidence      # measure again what the other team's picks do to a player
-cd web && npm ci && npm test  # 113 tests for the web app
+cd web && npm ci && npm test  # 119 tests for the web app
 ```
 
 [AGENTS.md](AGENTS.md) says what each part does, for people as well as for coding agents.

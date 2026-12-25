@@ -91,12 +91,23 @@ export function replaced(mine: Work, now: Work) {
 }
 
 export function reduce(state: Saved, a: Action): Saved {
-  const next = change(state, a)
+  const next = reopened(state, change(state, a), a)
   const what = a.type === 'clear' ? `game ${a.game}` : a.type === 'restart' || a.type === 'again' ? 'the whole series' : ''
   if (what && state.series.games.some((g) => g.steps.length)) return { ...next, cleared: { what, before: state.series } }
   if (!next.cleared || next.series === state.series) return next
   const { cleared: _old, ...rest } = next // the series went on, and bringing the old one back would undo that
   return rest
+}
+
+const other = (g: Game) => !(g.usFirst ?? true)
+
+/** A rehearsal settles who picks first in the next game once a draft is over. If that draft is opened again, so is the question. */
+function reopened(before: Saved, next: Saved, a: Action): Saved {
+  if (before.series.rehearsal === undefined || !(a.type === 'undo' || a.type === 'clear' || a.type === 'setup')) return next
+  const was = before.series.games[a.game - 1], now = next.series.games[a.game - 1]
+  if (!isDone(was) || isDone(now)) return next
+  const games = next.series.games.map((g, i) => (i === a.game && !g.steps.length && g.usFirst === other(was) ? { ...g, usFirst: null } : g))
+  return { ...next, series: { ...next.series, games } }
 }
 
 function change(state: Saved, a: Action): Saved {
@@ -127,12 +138,11 @@ function change(state: Saved, a: Action): Saved {
       })
     case 'place': {
       const next = withGame(a.game, (g) => ({
-        usFirst: g.usFirst ?? true,
         steps: a.at < g.steps.length ? g.steps.map((c, i) => (i === a.at ? a.champion : c)) : [...g.steps, a.champion],
       }))
       // In a rehearsal the other team picks first in the next game, as in the simulator. The plan for it wants to know that now.
-      const { usFirst, steps } = next.series.games[a.game - 1], alternate = series.rehearsal !== undefined && a.at === steps.length - 1 && steps.length === 20
-      const games = next.series.games.map((g, i) => (alternate && i === a.game && g.usFirst === null ? { ...g, usFirst: !usFirst } : g))
+      const drafted = next.series.games[a.game - 1], { steps } = drafted, alternate = series.rehearsal !== undefined && a.at === steps.length - 1 && steps.length === 20
+      const games = next.series.games.map((g, i) => (alternate && i === a.game && g.usFirst === null ? { ...g, usFirst: other(drafted) } : g))
       return alternate ? { ...next, series: { ...next.series, games } } : next
     }
     case 'undo':
@@ -240,9 +250,12 @@ export function clashes({ wants, bestOf }: Series, game: number, kind: Kind): Se
 /** What both teams banned in each game before game `n`. Teams often repeat a ban. */
 export const bansBefore = (meta: Meta, series: Series, n: number) => series.games.slice(0, n - 1).map((g) => bansOf(meta, g))
 
+/** Whether we pick first, as far as anybody knows: null until it's decided or a draft has begun, which is ours to open if nobody said otherwise. */
+export const picksFirst = (g?: Game) => g?.usFirst ?? (g?.steps.length ? true : null)
+
 /** What the server needs to know about a series after `n` games. */
 export function planRequest(meta: Meta, series: Series, edits: Edits, n = playedGames(series)) {
-  const next = series.games[n]?.usFirst ?? null
+  const next = picksFirst(series.games[n])
   return {
     us: series.us,
     them: series.them,
@@ -264,15 +277,30 @@ export function aimOf(series: Series, plan: PlanData): Aim | null {
 // ---- saving ----
 
 const KEY = 'fearless.series'
+/** Each set of matches has its own teams and players, so each has its own saved work. */
+const keyFor = ({ data: { source } }: Meta) => (source === 'public' ? KEY : `${KEY}.${source}`)
 
-function stored(meta: Meta): Saved | null {
+function read(key: string, meta: Meta): Saved | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (isSaved(saved, meta)) return isSaved({ version: 2, ...saved.mine }, meta) ? saved : { ...saved, mine: undefined }
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (isSaved(saved)) return isSaved({ version: 2, ...saved.mine }) && knows(saved.mine!.series, meta) ? saved : { ...saved, mine: undefined }
   } catch {
     /* unreadable or blocked storage */
   }
   return null
+}
+
+function stored(meta: Meta): Saved | null {
+  const saved = read(keyFor(meta), meta)
+  if (saved) return knows(saved.series, meta) ? saved : elsewhere(saved, meta)
+  const old = read(KEY, meta) // everything used to be in one place
+  return old && knows(old.series, meta) ? old : null
+}
+
+/** A team can leave the list, with an update for example. Its series waits on the shelf, and the coach's other work stays. */
+const elsewhere = (saved: Saved, meta: Meta): Saved => {
+  const { [`${meta.us} ${meta.them}`]: series = newSeries(meta.us, meta.them), ...shelf } = allOf(saved)
+  return { ...saved, series, shelf }
 }
 
 export const restore = (meta: Meta): Saved =>
@@ -281,27 +309,28 @@ export const restore = (meta: Meta): Saved =>
 /** Links open in a new tab, so Fearless is often open twice. Both tabs show the same, or one would write over the other's work. */
 export function follow(meta: Meta, tell: (saved: Saved) => void) {
   const listen = (e: StorageEvent) => {
-    const saved = e.key === KEY && stored(meta)
+    const saved = e.key === keyFor(meta) && stored(meta)
     if (saved) tell(saved)
   }
   window.addEventListener('storage', listen)
   return () => window.removeEventListener('storage', listen)
 }
 
-export function store({ offer: _offer, pasted: _pasted, cleared: _cleared, ...saved }: Saved) {
+export function store(meta: Meta, { offer: _offer, pasted: _pasted, cleared: _cleared, ...saved }: Saved) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(saved))
+    localStorage.setItem(keyFor(meta), JSON.stringify(saved))
   } catch {
     /* private browsing: the series lasts until the tab closes */
   }
 }
 
 /** Only for what this app stored itself. Files and links go through readPlan, which checks everything. */
-function isSaved(x: unknown, meta: Meta): x is Saved {
+function isSaved(x: unknown): x is Saved {
   const s = x as Saved | null
-  const known = (id: string) => meta.teams.some((t) => t.id === id)
-  return s?.version === 2 && known(s.series?.us) && known(s.series?.them) && s.series.games?.length === 5 && !!s.shelf && !!s.edits?.pools && !!s.edits?.lineups
+  return s?.version === 2 && !!s.series?.us && !!s.series.them && s.series.games?.length === 5 && !!s.shelf && !!s.edits?.pools && !!s.edits?.lineups
 }
+
+const knows = ({ us, them }: Series, meta: Meta) => [us, them].every((id) => meta.teams.some((t) => t.id === id))
 
 // ---- context ----
 

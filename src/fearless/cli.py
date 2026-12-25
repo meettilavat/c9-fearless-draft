@@ -15,8 +15,10 @@ import sys
 
 def serve(host: str, port: int) -> None:
     import uvicorn
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
 
     from . import demo
+    from .api import app
     from .config import DEMO, INDEX_PATH, SOURCE
     from .rosters import live
     if DEMO and not INDEX_PATH.exists():
@@ -27,7 +29,10 @@ def serve(host: str, port: int) -> None:
     print("Loading match data...")
     live()
     print(f"Fearless is running at http://{'localhost' if host == '127.0.0.1' else host}:{port}")
-    uvicorn.run("fearless.api:app", host=host, port=port, log_level="warning")
+    # Only this computer can reach the app here. A web page could still get in under a name of its own that points to this
+    # computer, and read the matches. So the app only answers to the names it really has.
+    ours = TrustedHostMiddleware(app, allowed_hosts=["localhost", "127.0.0.1"]) if host in ("localhost", "127.0.0.1") else app
+    uvicorn.run(ours, host=host, port=port, log_level="warning")
 
 
 def update(ship: bool) -> None:

@@ -36,6 +36,15 @@ def open_with(pool: list[dict], games: list[int], best_of: int) -> planner.Wants
     return {g: {**want, "bans": 0} for g, want in planner.one_per_game(own, games, best_of).items()}
 
 
+def turn_to(pool: list[dict], plan: planner.Wants, seen: int, games: list[int], best_of: int, strength: str = "lean",
+            wants: planner.Wants | None = None, whose: dict[str, str | None] | None = None) -> planner.Wants:
+    """The plan up to game `seen`, and from then on one against the player this pool belongs to, beginning with their best
+    champion that we haven't picked yet."""
+    ours = {c for g in games if g <= seen for c in (*plan[g]["pick"], *plan[g]["theirs"])}
+    return {**{g: plan[g] for g in games if g <= seen},
+            **planner.one_per_game([x for x in pool if x["champion"] not in ours], [g for g in games if g > seen], best_of, strength, wants, whose)}
+
+
 def answered(model: DraftModel, us: str, them: str, role: str, strength: str = "lean", best_of: int = 5, games_played: int = 0,
              gone: set[str] | None = None, wants: planner.Wants | None = None, first: str | None = None,
              past_bans: dict[str, dict[str, float]] | None = None) -> dict:
@@ -63,7 +72,7 @@ def answered(model: DraftModel, us: str, them: str, role: str, strength: str = "
     plans = {x: planner.one_per_game(pool, games, best_of, strength, wants, whose) for x, pool in pools.items()}
     answer, seen, after = open_with(pools[role], [games[i] for i in late], best_of), games[late[0]], late[1:]
     others = [x for x in known if x != role] if after else []
-    turned = [{g: plans[x if g > seen else role][g] for g in games} for x in others]
+    turned = [turn_to(pools[x], plans[role], seen, games, best_of, strength, wants, whose) for x in others]
     left, *then = planner.side_by_side(lambda plan: play(plan, answer), [plans[role], *turned])
     gains = {x: off(sim, x, after) - off(usual, x, after) for x, sim in zip(others, then)}
     best = max(gains, key=lambda x: gains[x].mean(), default=None)
@@ -113,7 +122,7 @@ def study(model: DraftModel, pairs: list[tuple[str, str]], best_of: int, runs: i
         shy = Lean(KEEP_OFF * before * model.comfort(them)[ROLES.index(a)], np.zeros((best_of, len(model.champions))))
         cases: dict[str, tuple] = {"we draft normally": ({}, {}), "we draft normally, they open every late game with one all the same": ({}, opens)}
         for how, strength in (("we lean in", "lean"), ("we go all in", "commit")):
-            plan, other, back = (planner.one_per_game(pool, games, best_of, strength) for pool in (first, second, exposed))
+            plan, back = (planner.one_per_game(pool, games, best_of, strength) for pool in (first, exposed))
             hidden = planner.one_per_game(first, deep, best_of, strength)
             cases |= {how + name: case for name, case in {
                 "": (plan, {}),
@@ -124,7 +133,7 @@ def study(model: DraftModel, pairs: list[tuple[str, str]], best_of: int, runs: i
                 ", they open every late game with one": (plan, opens),
                 ", they open with one and keep off them before": (plan, replace(planner.make_lean(model, games, opens) or shy, pick=shy.pick)),
                 ", they open with one and we ban five": ({g: {**want, "bans": 5} for g, want in plan.items()}, opens),
-                ", they open with one and we go after the second target": ({g: (plan if g <= deep[0] else other)[g] for g in games}, opens),
+                ", they open with one and we go after the second target": (turn_to(second, plan, deep[0], games, best_of, strength), opens),
                 ", they open with one from the second late game on": (plan, {g: opens[g] for g in deep[1:]}),
                 " only from the first late game on": (hidden, {}),
                 " only from the first late game on, they open with one after that": (hidden, {g: opens[g] for g in deep[1:]}),

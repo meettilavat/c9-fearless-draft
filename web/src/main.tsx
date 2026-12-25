@@ -13,9 +13,10 @@ import './styles/print.css'
 import './styles/practice.css'
 import './styles/league.css'
 import { App } from './App'
+import { Broken } from './parts/Broken'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Broken><App /></Broken>
   </StrictMode>,
 )

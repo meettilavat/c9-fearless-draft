@@ -33,7 +33,7 @@ export function useGamePlan(n: number, ask: boolean) {
   if (!(n in known) || (!steps.length && known[n] !== usFirst)) setKnown({ ...known, [n]: usFirst })
   const first = n in known ? known[n] : usFirst
   const request: PlanRequest = useMemo(() => {
-    const games = series.games.map((g, i) => (i === n - 1 ? { ...g, usFirst: first } : g))
+    const games = series.games.map((g, i) => (i === n - 1 ? { ...g, usFirst: first, steps: [] } : g))
     return planRequest(meta, { ...series, games }, edits, n - 1)
   }, [meta, series, edits, n, first])
   const { data, loading, error } = useQuery<PlanData>(ask ? '/api/plan' : null, request)

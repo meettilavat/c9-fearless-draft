@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ROLES, useQuery, type Board, type Gain, type Kind, type PlanData, type Player, type Role, type Strength, type Target, type Who } from '../lib/api'
 import { useLeftOut } from '../lib/champions'
 import { gameRange, inWords, month, pct, plural, roleName, sentence } from '../lib/format'
-import { aimOf, clashes, planRequest, playedGames, useApp, type Aim } from '../lib/series'
+import { aimOf, clashes, picksFirst, planRequest, playedGames, useApp, type Aim } from '../lib/series'
 import { and, ifGone, nobodyCan } from '../lib/share'
 import { vars } from '../lib/style'
 import { ChampionPicker, Choice, Fresh, Stroke } from '../parts/controls'
@@ -38,13 +38,13 @@ export function Plan() {
         </p>
       </div>
       <Fresh query={query}>
-        {plan ? <Loaded plan={plan} played={played} /> : !query.error && <p className="empty">Simulating the series</p>}
+        {plan ? <Loaded plan={plan} played={played} waiting={query.loading || !!query.error} /> : !query.error && <p className="empty">Simulating the series</p>}
       </Fresh>
     </>
   )
 }
 
-function Loaded({ plan, played }: { plan: PlanData; played: number }) {
+function Loaded({ plan, played, waiting }: { plan: PlanData; played: number; waiting: boolean }) {
   const { series, edits, us, them } = useApp()
   const target = aimOf(series, plan)
   const board = plan.boards[target ? `${target.role}:${target.strength}` : 'none']
@@ -57,7 +57,7 @@ function Loaded({ plan, played }: { plan: PlanData; played: number }) {
         <Call plan={plan} target={target && plan.targets.find((t) => t.role === target.role)!} strength={target?.strength ?? 'lean'} />
         <PickOrder plan={plan} next={played + 1} />
       </div>
-      <Sheet plan={plan} board={board} target={target?.role ?? null} />
+      <Sheet plan={plan} board={board} target={target?.role ?? null} waiting={waiting} />
     </>
   )
 }
@@ -196,7 +196,7 @@ function PickOrder({ plan, next }: { plan: PlanData; next: number }) {
   return (
     <section className="order">
       <h3>Pick order in game {next}</h3>
-      <Choice<boolean | null> label={`Pick order in game ${next}`} hideLabel value={series.games[next - 1].usFirst}
+      <Choice<boolean | null> label={`Pick order in game ${next}`} hideLabel value={picksFirst(series.games[next - 1])}
         options={[[null, 'Not decided'], [true, 'We pick first'], [false, 'They pick first']]}
         onChange={(usFirst) => dispatch({ type: 'setup', game: next, usFirst })} />
       {!gains ? (
@@ -219,7 +219,7 @@ function PickOrder({ plan, next }: { plan: PlanData; next: number }) {
 
 // ---- the sheet: game by game ---------------------------------------------------------------------------
 
-function Sheet({ plan, board, target }: { plan: PlanData; board: Board; target: Role | null }) {
+function Sheet({ plan, board, target, waiting }: { plan: PlanData; board: Board; target: Role | null; waiting: boolean }) {
   const { us, them, edits, pastePools } = useApp()
   const [side, setSide] = useState<Who>('them')
   const [all, setAll] = useState(false)
@@ -242,7 +242,7 @@ function Sheet({ plan, board, target }: { plan: PlanData; board: Board; target: 
         <Choice<Who> label="Whose pools" hideLabel value={side} options={[['them', `${them.name}’s pools`], ['us', 'Our pools']]} onChange={setSide} />
         {name && <button type="button" className="plain" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show only ${name}’s champions` : 'Show everybody’s champions'}</button>}
         <button type="button" className="plain" onClick={() => pastePools()} data-tip="From Google Sheets, Excel or a chat">Paste pools</button>
-        <Files plan={plan} />
+        <Files plan={plan} waiting={waiting} />
       </header>
       <div className="scroll" tabIndex={0} role="region" aria-label="The plan, game by game">
         <table className="games" data-one={(name && !all) || undefined} style={vars({ games: plan.best_of })}>

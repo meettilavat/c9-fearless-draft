@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PlanData } from '../src/lib/api.ts'
-import { ifTheySeeIt, price, type CounterData } from '../src/lib/counter.ts'
+import { ifTheySeeIt, isAbout, price, type CounterData } from '../src/lib/counter.ts'
 
 const plan = {
   late: [3, 4, 5], best_of: 5,
@@ -37,4 +37,11 @@ test('the price has a name, or there is none', () => {
   const [, mid] = plan.targets
   const evenly = { ...plan, targets: [{ ...mid, cost: { ...mid.cost, commit: { ...mid.cost.commit!, most_in: [] } } }] }
   assert.match(price(evenly, { role: 'mid', strength: 'commit' }), /5 points more often\.$/)
+})
+
+test('an answer about the plan before says nothing about this one', () => {
+  const answer: CounterData = { them: 't3', role: 'mid', strength: 'lean', from: 3, runs: 2000, answered: 0.2, next: null }
+  assert.ok(isAbout(answer, plan, { role: 'mid', strength: 'lean' }))
+  for (const other of [undefined, { ...answer, them: 't1' }, { ...answer, role: 'bot' as const }, { ...answer, strength: 'commit' as const }])
+    assert.ok(!isAbout(other, plan, { role: 'mid', strength: 'lean' }))
 })

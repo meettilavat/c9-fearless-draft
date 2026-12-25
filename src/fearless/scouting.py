@@ -153,6 +153,8 @@ def about_players(five: list[dict]) -> list[dict]:
 
     settled = []
     for p in five:
+        if not p["player"]:
+            continue  # nobody plays there yet
         if p["role_swap"]:
             role, n = p["usual"]
             add([p], "is new to", "", f"All {n} of their stage games in the data are at {role}. Expect a pool nobody has seen.")

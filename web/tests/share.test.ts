@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Meta, PlanData, Role } from '../src/lib/api.ts'
-import { follow, newSeries, planRequest, reduce, replaced, stepsOf, store, type Plan, type Saved } from '../src/lib/series.ts'
+import { follow, newSeries, planRequest, reduce, replaced, restore, stepsOf, store, type Plan, type Saved } from '../src/lib/series.ts'
 import { openFile, openLink, pack, planText, readPlan, toSend, unpack } from '../src/lib/share.ts'
 import { CHAMPIONS, known } from './league.ts'
 
@@ -14,7 +14,7 @@ const meta = {
     team('t1', 'Paper Kites', Object.fromEntries(ROLES.map((role, i) => [role, { id: `p${5 + i}`, name: known.others[i] }]))),
   ],
   us: 't0', them: 't3',
-  champions: CHAMPIONS.map((name) => ({ name })),
+  champions: CHAMPIONS.map((name) => ({ name })), data: { source: 'public' },
   players: [...known.people.map(({ id, name, role }) => ({ id, name, role })), ...known.others.map((name, i) => ({ id: `p${i < 10 ? 5 + i : 10 + i}`, name, role: ROLES[i % 5] }))],
   draft_order: 'BBBBBBPPPPPPBBBBPPPP'.split('').map((a, i) => ({ action: a === 'B' ? 'ban' : 'pick', who: [0, 2, 4, 6, 9, 10, 13, 15, 17, 18].includes(i) ? 'first' : 'second' })),
   comfort_games: 3,
@@ -297,20 +297,20 @@ test('two tabs show the same, so neither writes over the other’s work', () => 
   Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => disk.set(k, v) }, configurable: true })
   const heard = (key: string) => tab.dispatchEvent(Object.assign(new Event('storage'), { key }))
   const stop = follow(meta, (x) => told.push(x))
-  store({ ...saved(busy()), offer: busy(), pasted: { changes: {}, before: {} } }) // by the other tab
+  store(meta, { ...saved(busy()), offer: busy(), pasted: { changes: {}, before: {} } }) // by the other tab
   const [[key, text]] = disk
   heard('something else')
   assert.equal(told.length, 0)
   heard(key)
   assert.deepEqual(copy(told), [saved(busy())]) // without what is only being asked over there
-  store(told[0])
+  store(meta, told[0])
   assert.equal(disk.get(key), text) // and storing it again changes nothing, or the tabs would keep each other busy
   for (const broken of ['', '{', 'null', '{"version":3}']) {
     disk.set(key, broken)
     heard(key)
   }
   stop()
-  store(saved())
+  store(meta, saved())
   heard(key)
   assert.equal(told.length, 1)
   const asking = reduce(saved(), { type: 'stored', saved: told[0] })
@@ -357,4 +357,42 @@ test('the plan as text says what the sheet shows', () => {
   assert.equal(without[2], 'Game 2: take Syndra, ban Vi and Rell.')
   assert.equal(without.at(-1), 'Disabled: neither team can pick or ban Ahri or Teemo.')
   assert.match(planText(plan, series, [], (c) => c === 'Zac'), /\nGame 3: take Azir, ban Viktor and Vi\.\n[^\n]*$/) // a champion no player has any more
+})
+
+// ---- what is still there after a reload ----
+
+/** This browser's storage, with these things in it. */
+function disk(what: Record<string, unknown> = {}) {
+  const kept = new Map(Object.entries(what).map(([k, v]) => [k, JSON.stringify(v)]))
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) }, configurable: true })
+  return kept
+}
+const from = (source: string, teams = meta.teams) => ({ ...meta, teams, data: { source } }) as unknown as Meta
+
+test('a reload brings everything back', () => {
+  disk()
+  store(meta, saved(busy()))
+  assert.deepEqual(copy(restore(meta)), saved(busy()))
+  disk()
+  assert.deepEqual(restore(meta), saved())
+})
+
+test('each set of matches keeps its own work', () => {
+  const kept = disk()
+  store(from('public'), saved(busy()))
+  store(from('demo'), saved())
+  assert.deepEqual([...kept.keys()], ['fearless.series', 'fearless.series.demo'])
+  assert.deepEqual([copy(restore(from('public'))), copy(restore(from('demo')))], [saved(busy()), saved()])
+  disk({ 'fearless.series': saved(busy()) }) // from before they were apart
+  assert.deepEqual(copy(restore(from('grid'))), saved(busy()))
+  disk({ 'fearless.series': { ...saved(busy()), series: { ...busy().series, us: 'elsewhere' } } })
+  assert.deepEqual(restore(from('grid')), saved())
+})
+
+test('when a team leaves the list, only its own series goes on the shelf', () => {
+  const { series, edits } = busy(), gone = { ...series, them: 'left' }
+  disk({ 'fearless.series': { ...saved({ series: gone, edits }), shelf: { 't0 t3': series } } })
+  const back = restore(meta)
+  assert.deepEqual(copy(back.edits), edits)
+  assert.deepEqual([copy(back.series), Object.keys(back.shelf)], [series, ['t0 left']])
 })

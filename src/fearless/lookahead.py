@@ -61,7 +61,7 @@ def ahead(model: DraftModel, us: str, them: str, theirs: list[dict], role: str, 
     if not action or (who == "first") != (begins == "us") or (action == "ban" and 0 not in late):
         return out
 
-    state, own = _state(us, them, steps, begins, gone, past_bans), wants.get(now, {})
+    state, own = _state(us, them, steps, begins, gone, past_bans, now), wants.get(now, {})
     suits = model.could_play(us, state.picks("blue")).any(0) if action == "pick" else np.ones(len(model.champions), bool)
     tried = [c for c in dict.fromkeys(champions) if c in model.cidx and c not in state.unavailable() and suits[model.cidx[c]]]
     if not tried:
@@ -168,10 +168,11 @@ def _steps(model: DraftModel, drafted: Sequence[str]) -> list[str] | None:
     return None if any(not c and action == "pick" for c, (action, _) in zip(steps, DRAFT_ORDER)) else steps
 
 
-def _state(us: str, them: str, steps: list[str], first: str, gone: set[str], past_bans: dict[str, dict[str, float]] | None) -> DraftState:
+def _state(us: str, them: str, steps: list[str], first: str, gone: set[str], past_bans: dict[str, dict[str, float]] | None,
+           earlier: int) -> DraftState:
     """The same draft as the model knows it, with us on blue. Which side it is changes nothing."""
     side = "blue" if first == "us" else "red"
-    return DraftState(us, them, [(*turn, c) for turn, c in zip(draft_order(side), steps)], gone, side, past_bans or {})
+    return DraftState(us, them, [(*turn, c) for turn, c in zip(draft_order(side), steps)], gone, side, past_bans or {}, earlier)
 
 
 def _seats(model: DraftModel, team: str, picks: Sequence[str]) -> list[dict]:

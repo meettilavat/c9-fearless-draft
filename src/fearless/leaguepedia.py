@@ -67,7 +67,9 @@ def in_order(rows: Iterable[dict[str, str]]) -> list[dict[str, str]]:
 def write(path: Path, rows: Iterable[dict[str, str]]) -> None:
     lines = [COLUMNS, *([r[c] for c in COLUMNS] for r in in_order(rows))]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(gzip.compress("".join("\t".join(line) + "\n" for line in lines).encode(), 9, mtime=0))
+    new = path.with_name(f"{path.name}.new")  # whoever stops an update half-way keeps the file they had
+    new.write_bytes(gzip.compress("".join("\t".join(line) + "\n" for line in lines).encode(), 9, mtime=0))
+    new.replace(path)
 
 
 def games() -> list[dict[str, str]]:

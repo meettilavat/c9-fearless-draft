@@ -260,7 +260,7 @@ class Watch:
         self.steps: list[tuple[str, str, str]] = []  # the steps of this draft the page has been told
         self.expecting = -1                          # the step it has been told to expect
         self.told: set[str] = set()                  # what else it knows about this game
-        self.planned: list | None = None             # the draft the last plan was made from
+        self.planned: tuple | None = None            # the draft and the line-ups the last plan was made from
 
     # ---- what there is to tell, in order. Each is a function, so that a page that has it already costs nothing ----
     def news(self) -> Iterator[Callable[[], dict]]:
@@ -286,12 +286,16 @@ class Watch:
                 yield partial(self._expect, g, first, steps, k)
             yield partial(self._action, g, first, steps, k)
         self.steps = steps
+        fives = self._fives(g)
+        if any(self.model.lineup.get(t) != five for t, five in fives.items()):  # a substitute: from now on we plan with them
+            self.model = self.model.with_rosters(fives, player_names={p: n for squad in self.feed.players.values() for p, n in squad.items()
+                                                                      if p not in self.model.player_name})
         if len(steps) < len(DRAFT_ORDER) and not g.champions:
             if self.expecting != len(steps):
                 self.expecting = len(steps)
                 yield partial(self._expect, g, first, steps, len(steps))
-        elif self.planned != steps and g.number < self.best_of:
-            self.planned = steps
+        elif self.planned != (now := (steps, {t: self.model.lineup.get(t) for t in g.sides})) and g.number < self.best_of:
+            self.planned = now
             yield partial(self._plan, g.number, self._locked() | {c for a, _, c in steps if a == "pick"})
         if g.champions and "played" not in self.told:
             self.told.add("played")
@@ -349,6 +353,17 @@ class Watch:
             out["roles"] = m.assign_roles(team, [c for a, s, c in steps[:k + 1] if a == "pick" and s == side])
         return out
 
+    def _fives(self, g: FeedGame) -> dict[str, dict[str, str]]:
+        """Who plays which role in this game, for each team whose five champions we have been told. A substitute takes the
+        role of whoever isn't there."""
+        fives = {}
+        for team in g.sides:
+            on, lineup = [p for p in g.champions if p in self.feed.players.get(team, {})], self.model.lineup.get(team, {})
+            if len(on) == len(ROLES) == len(lineup):
+                new = iter([p for p in on if p not in lineup.values()])
+                fives[team] = {r: p if p in on else next(new) for r, p in lineup.items()}
+        return fives
+
     def _played(self, g: FeedGame) -> dict:
         """Who ended up on what. The same rule as everywhere, see DraftModel.comfort."""
         m, rows = self.model, []
@@ -361,7 +376,8 @@ class Watch:
                 entry = m.player_pool.get(player, {}).get(on[player])
                 games = entry.games if entry else 0
                 rows.append({"side": side, "role": role, "player": m.player_name.get(player) or self.feed.players[team][player],
-                             "champion": on[player], "games_before": games, "off": m.off_comfort(player, role, on[player])})
+                             "champion": on[player], "games_before": games, "off": m.off_comfort(player, role, on[player]),
+                             "known": bool(m.view(team).known[ROLES.index(role)])})
         return {"kind": "played", "game": g.number, "players": rows}
 
     def _plan(self, played: int, gone: set[str]) -> dict:
@@ -371,6 +387,7 @@ class Watch:
         late = [p["games"].index(n) for n in p["late"]]
         ours = p["boards"]["none"]["off"][0]
         return {"kind": "plan", "game": played + 1, "late": p["late"], "targets": p["targets"],
+                "players": {t["id"]: {row["role"]: row["player"] for row in t["players"]} for t in p["teams"]},
                 "ours": {row["role"]: round(sum(ours[g][r] for g in late) / len(late), 3)
                          for r, row in enumerate(p["teams"][0]["players"]) if row["known"]},
                 "seconds": round(time.perf_counter() - began, 1)}

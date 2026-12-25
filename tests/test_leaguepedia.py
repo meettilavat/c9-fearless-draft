@@ -338,6 +338,31 @@ def test_a_reported_line_up_counts_until_the_team_plays_again(public, model, tmp
     assert public.find_team("Dignitas") not in m.lineup and public.find_team("Maryville University") in m.lineup
 
 
+def test_a_newcomers_pool_stays_once_their_team_has_played(public, model, tmp_path):
+    """Their last match knows who plays, but not what a newcomer played before."""
+    real = json.loads(rosters.ROSTER_PATH.read_text(encoding="utf-8"))
+    player, team, role = next((p, t, r) for t, e in real["teams"].items() for r, p in e["lineup"].items() if p in real["pools"])
+    pid = next(p for p, n in rosters.with_reported_rosters(model)[0].player_name.items() if n == player)
+    pools = []
+    for checked in (real["checked"], "2020-01-01"):  # the second time, every team has played since
+        (tmp_path / "rosters.json").write_text(json.dumps(real | {"checked": checked}), encoding="utf-8")
+        m, info = rosters.with_reported_rosters(model, tmp_path / "rosters.json")
+        pools.append(m.player_pool.get(pid))
+    assert team not in {m.team_name(t) for t in info} and pools[0] and pools[1] == pools[0], role
+
+
+def test_an_update_that_is_stopped_leaves_the_file_as_it_was(site, monkeypatch):
+    before = lp.SHIPPED.read_bytes()
+
+    def full(self, data):
+        self.open("wb").close()
+        raise OSError("No space left on device")
+    monkeypatch.setattr(lp.Path, "write_bytes", full)
+    with pytest.raises(OSError):
+        lp.write(lp.SHIPPED, [])
+    assert lp.SHIPPED.read_bytes() == before
+
+
 def test_every_lcs_player_of_2027_is_known_and_nobody_is_mixed_up(model):
     m, info = rosters.with_reported_rosters(model)
     data = json.loads(rosters.ROSTER_PATH.read_text(encoding="utf-8"))

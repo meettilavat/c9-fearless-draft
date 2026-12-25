@@ -1,12 +1,16 @@
 """The HTTP API the web app talks to."""
+from dataclasses import replace
+from datetime import datetime
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
-from fearless import backtest
+from fearless import api, backtest, cli, draft as draft_module
 from fearless.api import app
 from fearless.config import RESULTS_PATH, ROLES
 from fearless.data import get_store
-from fearless.draft import WEIGHTS_PATH
+from fearless.draft import WEIGHTS_PATH, DraftState
 
 client = TestClient(app)
 
@@ -140,3 +144,77 @@ def test_published_results_back_up_what_the_proof_page_says():
 def test_the_web_app_never_serves_files_outside_its_folder():
     for path in ("/..%2f..%2fpyproject.toml", "/%2e%2e/%2e%2e/pyproject.toml", "/..%5c..%5cpyproject.toml"):
         assert "[project]" not in client.get(path).text
+    assert "index.html" in api.PAGES
+
+
+def test_an_address_never_makes_the_server_look_at_another_computer(monkeypatch):
+    """On Windows, //host/share is a path, and asking whether it exists sends the user's sign-in to that host."""
+    looked = []
+    monkeypatch.setattr(Path, "is_file", lambda self: looked.append(self))
+    monkeypatch.setattr(Path, "resolve", lambda self: looked.append(self))
+    for path in ("//example.invalid/share/x", "/%5c%5cexample.invalid%5cshare%5cx", "/C:/Windows/win.ini"):
+        assert client.get("http://testserver" + path).text == (api.WEB_DIST / "index.html").read_text(encoding="utf-8")
+    assert not looked
+
+
+def test_a_past_series_doesnt_keep_its_model_for_ever(monkeypatch):
+    monkeypatch.setattr(draft_module, "DraftModel", lambda store, day: (store, day))
+    monkeypatch.setattr(draft_module, "_MODEL_CACHE", {})
+    draft_module.get_model("store")
+    for day in range(1, 29):
+        draft_module.get_model("store", datetime(2026, 2, day))
+    kept = list(draft_module._MODEL_CACHE)
+    assert kept[0] == "latest" and kept[-1] == "2026-02-28" and len(kept) == draft_module.KEPT_DAYS + 1
+
+
+def test_disabled_champions_dont_make_it_a_later_game(meta):
+    """Ten of them are as many as one game takes out, but it's still the first game."""
+    names = [c["name"] for c in meta["champions"][:10]]
+    body = {"first_side": "red", "edits": {"disabled": names}}
+    m = api.model_for(api.Edits(disabled=names))
+    first = DraftState(meta["us"], meta["them"], [], set(names), "red", earlier=0)
+    assert first.stage == 0 and DraftState(meta["us"], meta["them"], [], set(names)).stage == 1
+    expected = dict(m.predict(first, top=5))
+    assert {a["champion"]: a["probability"] for a in draft(meta, **body).json()["predicted"][:5]} == pytest.approx(expected, abs=0.001)
+
+
+def test_only_five_champions_a_team(meta):
+    game = {"us": ["Ahri"] * 6, "them": []}
+    assert client.post("/api/plan", json={"us": meta["us"], "them": meta["them"], "played": [game]}).status_code == 422
+
+
+def test_a_player_page_has_every_role_they_have_played():
+    m, _ = api.rosters.live()
+    pid = next(iter(m.player_role))
+    assert client.get(f"/api/players/{pid}").json()["roles"] == [r for r in ROLES if m.player_role[pid][r]]
+
+
+def test_a_replay_says_nothing_about_a_substitute(monkeypatch):
+    """What it said that morning was about the five who began the series."""
+    s = get_store()
+    series = next(x for x in reversed(s.series.values()) if len(x.games) > 1 and api.drafts_of(s, x))
+    second = series.games[1]
+    changed = [replace(p, player_id="sub", player="Sub") if i == 0 else p for i, p in enumerate(second.picks)]
+    monkeypatch.setattr(second, "picks", changed)
+    games = client.get(f"/api/series/{series.series_id}").json()["games"]
+    said = {(g["number"], p["player"]): p["said"] for g in games for p in g["played"]}
+    assert said[2, "Sub"] is None and sum(x is not None for (n, _), x in said.items() if n == 2) == 9
+
+
+def test_a_kept_plan_is_only_for_the_same_question(meta):
+    """Who picks first is part of it."""
+    ask = {"us": meta["us"], "them": meta["them"], "best_of": 1}
+    ours, theirs, again = (client.post("/api/plan", json=ask | {"first": first}).json() for first in ("us", "them", "us"))
+    assert ours == again and ours["boards"] != theirs["boards"]
+
+
+def test_on_this_computer_the_app_only_answers_to_its_own_names(monkeypatch, capsys):
+    """A page on the web can point a name of its own to 127.0.0.1. The browser would let it read what comes back."""
+    started = []
+    monkeypatch.setattr("uvicorn.run", lambda app, **where: started.append(app))
+    cli.serve("127.0.0.1", 8000)
+    cli.serve("0.0.0.0", 8000)
+    here, everywhere = started
+    names = {"localhost": 200, "127.0.0.1:8000": 200, "rebound.example": 400}
+    assert {n: TestClient(here).get("/api/proof", headers={"host": n}).status_code for n in names} == names
+    assert TestClient(everywhere).get("/api/proof", headers={"host": "pc-of-the-coach"}).status_code == 200

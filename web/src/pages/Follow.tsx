@@ -319,7 +319,7 @@ function seat(draft: Drafted, side: Side, row: Player) {
 function NextGame({ plan, view, start }: { plan: NextPlan; view: View; start: Start }) {
   const { series } = useApp()
   const mine = start.us === series.us
-  const nameOf = (team: string, role: Role) => start.teams[team].players.find((p) => p.role === role)?.player
+  const nameOf = (team: string, role: Role) => plan.players[team][role]
   const [first, ...others] = plan.targets
   const low = others.sort((a, b) => b.normal - a.normal).slice(0, 2)
   const [own] = (Object.entries(plan.ours) as [Role, number][]).sort((a, b) => b[1] - a[1])
@@ -355,9 +355,9 @@ function NextGame({ plan, view, start }: { plan: NextPlan; view: View; start: St
 function RanOut({ view, start }: { view: View; start: Start }) {
   const rows = new Map<string, { player: string; team: string; on: string[] }>()
   for (const d of view.drafts)
-    for (const { side, role, player, champion, off } of d.played ?? []) {
-      const { name: team, players } = start.teams[d[side]]
-      if (!off || !players.find((p) => p.role === role)?.known) continue // nobody runs out of champions we've never seen
+    for (const { side, player, champion, off, known } of d.played ?? []) {
+      const { name: team } = start.teams[d[side]]
+      if (!off || !known) continue // nobody runs out of champions we've never seen
       const row = rows.get(team + player) ?? { player, team, on: [] }
       rows.set(team + player, { ...row, on: [...row.on, champion] })
     }

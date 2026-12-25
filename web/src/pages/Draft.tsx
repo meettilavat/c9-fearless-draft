@@ -48,14 +48,18 @@ export function Draft() {
 
   // It also says what to take and ban in this game. That comes first, and then what is good for this game anyway.
   const made = (action: Kind) => steps.slice(0, at).flatMap((s, i) => (s.who === 'us' && s.action === action && game.steps[i] ? [game.steps[i]] : []))
-  const wish = turn?.who === 'us' ? wishOf(plan, aim, n, turn.action, series.wants, { pick: made('pick'), ban: made('ban') }, gone) : null
+  const wish = turn?.who === 'us' ? wishOf(plan, aim, n, turn.action, Object.fromEntries(Object.entries(series.wants).filter(([g]) => +g <= series.bestOf)), { pick: made('pick'), ban: made('ban') }, gone) : null
   const query = useQuery<Reply>('/api/draft', {
     us: series.us, them: series.them, us_side: game.usSide, first_side: steps[0].side, locked: [...locked, ...later], bans_before: bansBefore(meta, series, n),
     planned: wish ? [...new Set([...wish.own, ...wish.theirs, ...wish.other])].slice(0, 20) : [], edits,
     actions: game.steps.slice(0, at).map((champion, i) => ({ action: steps[i].action, side: steps[i].side, champion })),
     ...(theirs && { seed: series.rehearsal }),
   })
-  const advice = query.data
+  const waits = query.loading || !!query.error // what's on screen is still about the step before
+  // The list on screen can be from before the coach's last change, and a champion can be gone since then.
+  const advice = useMemo(() => query.data && {
+    ...query.data, suggested: query.data.suggested.filter((a) => !gone.has(a.champion)), predicted: query.data.predicted.filter((a) => !gone.has(a.champion)),
+  }, [query.data, gone])
   const whose = turn && (turn.action === 'pick') === (turn.who === 'us') ? 'us' : 'them' // whose champions this step is about
   const why = (a: Advice) => {
     const known = advice?.pools[whose].find((r) => r.role === a.role)?.champions.length
@@ -87,8 +91,12 @@ export function Draft() {
     show(n) // stay with this game when its last step falls
   }
   const place = (champion: string) => {
+    if (gone.has(champion)) return
     step(champion)
     setSetting(false)
+  }
+  const take = (champion: string) => { // from a list, which has to be the one for this step
+    if (!waits) place(champion)
   }
   const back = alone ? lastChoice(steps, game.steps.length) : game.steps.length - 1 // to our last decision, or by one step
   const undo = () => {
@@ -108,7 +116,7 @@ export function Draft() {
   const rehearse = (on: boolean) => dispatch({ type: 'rehearse', seed: on ? crypto.getRandomValues(new Uint32Array(1))[0] : null })
 
   // What goes by itself: the other team's turns in a rehearsal, and ours once the coach lets the rest play out.
-  const next = query.loading ? undefined : theirs ? advice?.reply : auto && turn?.who === 'us' && !waiting && !looking ? ours[0]?.champion : undefined
+  const next = waits ? undefined : theirs ? advice?.reply : auto && turn?.who === 'us' && !waiting && !looking ? ours[0]?.champion : undefined
   const stepOn = useEffectEvent(step)
   useEffect(() => {
     if (!next) return
@@ -124,13 +132,14 @@ export function Draft() {
   }, [turning])
 
   // Keys 1 to 5 take what the list shows there, as long as nothing is typed.
-  const list = theirs || !turn || unsure ? [] : turn.who === 'us' ? ours : (advice?.predicted ?? [])
+  const list = theirs || !turn || unsure || waits ? [] : turn.who === 'us' ? ours : (advice?.predicted ?? [])
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const field = e.target instanceof HTMLElement ? e.target : null
-    const choice = /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey ? list[+e.key - 1] : undefined
-    if (!choice || field?.closest('dialog, select') || (field instanceof HTMLInputElement && field.type === 'search' && field.value)) return
-    e.preventDefault()
-    place(choice.champion)
+    if (!turn || !/^[1-9]$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return
+    if (field?.closest('dialog, select') || (field instanceof HTMLInputElement && field.type === 'search' && field.value)) return
+    e.preventDefault() // also when the list has no such row or isn't there yet: the number isn't the start of a name
+    const choice = list[+e.key - 1]
+    if (choice && !e.repeat) take(choice.champion)
   })
   useEffect(() => {
     window.addEventListener('keydown', onKey)
@@ -157,7 +166,7 @@ export function Draft() {
     const who = (side === 'blue') === (game.usSide === 'blue') ? 'us' : 'them'
     return advice && (
       <Bench who={who} name={names[side]} side={side} rows={advice.pools[who]} roles={advice.roles[side]} aimed={who === 'them' ? aim?.role : undefined}
-        verb={whose === who && !theirs ? turn?.action : undefined} onPlace={place} />
+        verb={whose === who && !theirs ? turn?.action : undefined} onPlace={take} />
     )
   }
   return (
@@ -210,9 +219,9 @@ export function Draft() {
                     <>
                       <p className="hint">{about(turn.action, n, plan, target, wish!, rows.theirs, advice.suggested, gone, seated, query.loading || looking || ahead?.base !== undefined)}</p>
                       <ol className="options" aria-busy={looking}>
-                        {rows.own.map((a) => <Row key={a.champion} name={a.champion} why={why(a)} own planned onPlace={place} />)}
+                        {rows.own.map((a) => <Row key={a.champion} name={a.champion} why={why(a)} own planned onPlace={take} />)}
                         {rows.theirs.map((a, i) => (
-                          <Row key={a.champion} name={a.champion} why={why(a)} own={wish!.own.includes(a.champion)} planned={wish!.planned.includes(a.champion)} unsure={unsure} onPlace={place}>
+                          <Row key={a.champion} name={a.champion} why={why(a)} own={wish!.own.includes(a.champion)} planned={wish!.planned.includes(a.champion)} unsure={unsure} onPlace={take}>
                             <Outcome effect={ahead?.options.find((o) => o.champion === a.champion)} first={!i} looking={looking} />
                           </Row>
                         ))}
@@ -222,9 +231,9 @@ export function Draft() {
                             {ahead?.base !== undefined && (ahead.options[0].clear ? <Stroke value={ahead.base} /> : <span className="same">Just as good</span>)}
                           </li>
                         )}
-                        {rows.today.map((a) => <Row key={a.champion} name={a.champion} why={why(a)} planned={wish!.planned.includes(a.champion)} onPlace={place} />)}
+                        {rows.today.map((a) => <Row key={a.champion} name={a.champion} why={why(a)} planned={wish!.planned.includes(a.champion)} onPlace={take} />)}
                         {!query.loading && wish!.own.filter((c) => !ours.some((a) => a.champion === c)).map((c) => (
-                          <Row key={c} name={c} why={leftOut(c) || 'Suits no role that’s still open'} own planned onPlace={place} />
+                          <Row key={c} name={c} why={leftOut(c) || 'Suits no role that’s still open'} own planned onPlace={take} />
                         ))}
                       </ol>
                     </>
@@ -235,7 +244,7 @@ export function Draft() {
                       )}
                       <p className="hint">What they’re most likely to {turn.action}. Click what they did, or type it below.</p>
                       <ol className="options">
-                        {advice.predicted.map((a) => <Row key={a.champion} name={a.champion} why={why(a)} onPlace={place}><Stroke value={a.probability!} /></Row>)}
+                        {advice.predicted.map((a) => <Row key={a.champion} name={a.champion} why={why(a)} onPlace={take}><Stroke value={a.probability!} /></Row>)}
                       </ol>
                     </>
                   )}

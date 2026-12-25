@@ -1,5 +1,6 @@
 """Evidence from real series and past meetings, on the made-up league and small invented tables."""
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -7,11 +8,11 @@ import pytest
 from compression import zstd
 from fastapi.testclient import TestClient
 
-from fearless import evidence, meetings
+from fearless import evidence, meetings, planner
 from fearless.api import app
 from fearless.config import ROLES, shipped
 from fearless.data import Series, Store, get_store
-from fearless.draft import COMFORT_GAMES
+from fearless.draft import COMFORT_GAMES, get_model
 from fearless.walk import match_days
 
 client = TestClient(app)
@@ -265,3 +266,23 @@ def test_the_app_expected_too_much_at_worlds():
     weights, checks = (json.loads(shipped(name, "public").read_text(encoding="utf-8")) for name in ("weights", "results"))
     assert weights["trained_on"]["end"] == "2026-01-01" and checks["percentages"]["factor_until"] < "2026-10-15", "nothing was fitted to them"
     assert weights["temperature"] == checks["percentages"]["factor"]
+
+
+def test_a_substitute_counts_for_nobody(monkeypatch):
+    """In game 2 somebody else sits in for their mid laner. What they play says nothing about the one we named."""
+    monkeypatch.setattr(planner, "RUNS", 200)
+    store = get_store()
+    series = next(s for s in reversed(store.series.values()) if len(meetings.played(s)) > 1)
+    games, day = meetings.played(series), meetings.morning(series)
+    us, them = games[0].blue, games[0].red
+
+    def mids():
+        look = meetings.look_back(get_model(store, day), series, us, them, runs=100)
+        rows = evidence.series_rows(store, get_model(store, day), games, (us, them), day)
+        return next(p for p in look["players"] if p["role"] == "mid")["games"], {r["game"] for r in rows if r["player"] == mid.player_id}
+    mid = next(p for p in games[1].picks if p.team_id == them and p.role == "mid")
+    look, counted = mids()
+    assert look[1]["off"] is not None and {1, 2} <= counted
+    monkeypatch.setattr(games[1], "picks", [replace(p, player_id="sub") if p is mid else p for p in games[1].picks])
+    look, counted = mids()
+    assert (look[1]["off"], look[1]["said"]) == (None, None) and look[0]["off"] is not None and 1 in counted and 2 not in counted

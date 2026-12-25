@@ -11,6 +11,7 @@ import { Practice } from './pages/Practice'
 import { Proof } from './pages/Proof'
 import { Replay } from './pages/Replay'
 import { Scout } from './pages/Scout'
+import { Broken } from './parts/Broken'
 import { Choice } from './parts/controls'
 import { PasteDialog } from './parts/PasteDialog'
 import { PlayerDialog } from './parts/PlayerDialog'
@@ -48,7 +49,8 @@ function Loaded({ meta }: { meta: Meta }) {
   const [pasting, setPasting] = useState<{ from?: { team: string; role: Role } } | null>(null)
   const [page = '', id, followed] = useRoute()
   const main = useRef<HTMLElement>(null)
-  useEffect(() => store(saved), [saved])
+  const teams = `${saved.series.us} ${saved.series.them}` // what a page remembers about these two says nothing about others
+  useEffect(() => store(meta, saved), [meta, saved])
   useEffect(() => follow(meta, (saved) => dispatch({ type: 'stored', saved })), [meta])
 
   const app = useMemo<AppState>(() => {
@@ -91,11 +93,13 @@ function Loaded({ meta }: { meta: Meta }) {
           </p>
         )}
         <Strips link={page === 'shared' ? (id ?? '') : undefined} />
+        <Broken key={`${page} ${id}`}>
         {current === 'plan' && <Plan />}
         {current === 'scout' && (id === 'report' ? <Scout /> : <League />)}
         {current === 'practice' && <Practice />}
-        {current === 'draft' && (id !== 'follow' ? <Draft /> : followed ? <Follow key={`${followed} ${app.us.id} ${app.them.id}`} id={followed} /> : <FollowList />)}
-        {current === 'proof' && (id === 'meetings' ? <Meetings /> : id ? <Replay key={id} id={id} /> : <Proof />)}
+        {current === 'draft' && (id !== 'follow' ? <Draft key={teams} /> : followed ? <Follow key={`${followed} ${teams}`} id={followed} /> : <FollowList key={teams} />)}
+        {current === 'proof' && (id === 'meetings' ? <Meetings /> : id ? <Replay key={id} id={id} /> : <Proof key={teams} />)}
+        </Broken>
       </main>
       <footer className="frame">
         <p><Credit data={meta.data} /> Champion portraits: Riot Data Dragon.</p>

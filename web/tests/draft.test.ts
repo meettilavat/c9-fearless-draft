@@ -219,3 +219,21 @@ test('the names coaches use find the champion', () => {
   const first = (typed: string) => search(all, typed)[0]?.name
   assert.deepEqual(['j4', 'mf', 'k6', 'tf', 'raka', 'victor', 'vi'].map(first), ['Jarvan IV', 'Miss Fortune', 'Kha’Zix', 'Twisted Fate', 'Soraka', 'Viktor', 'Vi'])
 })
+
+// ---- who picks first ----
+
+test('a draft that has begun doesn’t decide who picks first', () => {
+  const begun = draft(start(), 1, 3)
+  assert.equal(begun.series.games[0].usFirst, null)
+  assert.equal(planRequest(meta, begun.series, edits).first, 'us') // we took the first step, so for now we do
+  assert.deepEqual(after(begun, { type: 'undo', game: 1, to: 0 }).series, start().series)
+})
+
+test('opening a rehearsed draft again opens the question for the next game too', () => {
+  const done = draft(start({ rehearsal: 1 }), 1)
+  assert.equal(done.series.games[1].usFirst, false)
+  for (const action of [{ type: 'undo', game: 1 }, { type: 'clear', game: 1 }, { type: 'setup', game: 1, usFirst: false }] as Action[])
+    assert.equal(after(done, action).series.games[1].usFirst, null, action.type)
+  assert.equal(after(done, { type: 'setup', game: 1, usSide: 'red' }).series.games[1].usFirst, false) // nothing was opened
+  assert.equal(after(draft(done, 2, 4), { type: 'undo', game: 1 }).series.games[1].usFirst, false) // it's being drafted already
+})

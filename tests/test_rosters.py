@@ -260,3 +260,11 @@ def test_a_replay_calls_the_same_champions_off_comfort_as_the_plan(model, teams)
     for r, role in enumerate(ROLES):
         player = model.lineup[team][role]
         assert [not model.off_comfort(player, role, c) for c in model.champions] == model.comfort(team)[r].tolist()
+
+
+def test_a_player_the_coach_has_moved_counts_where_they_moved(model, teams):
+    """A mid laner who now plays bot, with a champion of their own that nobody has brought to stage."""
+    us, _ = teams
+    mid = model.lineup[us]["mid"]
+    m = apply_edits(model, Edits(lineups={us: {"bot": mid}}, pools={mid: {NEW: "main"}}))
+    assert m.role_dist[ROLES.index("bot"), m.cidx[NEW]] == 1

@@ -98,7 +98,7 @@ function Table({ d, onSeason }: { d: PastMeetings; onSeason: (season: number) =>
       </table>
       <p className="hint">
         This is a look back, not a test: nobody drafted with the plan in hand, and a few series can’t show whether it works. The{' '}
-        <a href="#/proof">results page</a> covers every series. Late games are games 2 and 3 in a best of 3, and games 3 to 5 in a best of 5. Single
+        <a href="#/proof">results page</a> covers many more. Late games are games 2 and 3 in a best of 3, and games 3 to 5 in a best of 5. Single
         games are left out.
       </p>
     </section>

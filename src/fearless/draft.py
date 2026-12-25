@@ -89,6 +89,7 @@ class DraftState:
     fearless_locked: set[str] = field(default_factory=set)  # picked in earlier games of the series
     first: str = "blue"
     past_bans: dict[str, dict[str, float]] = field(default_factory=dict)  # see ban_memory()
+    earlier: int | None = None  # games of this series before this one. Disabled champions are locked too, so counting can mislead
 
     @property
     def step(self) -> int:
@@ -97,7 +98,7 @@ class DraftState:
     @property
     def stage(self) -> int:
         """0 in the first game of a series, 1 in the second and 2 in every later one: ten champions are gone per game."""
-        return min(round(len(self.fearless_locked) / 10), 2)
+        return min(round(len(self.fearless_locked) / 10) if self.earlier is None else self.earlier, 2)
 
     @property
     def done(self) -> bool:
@@ -630,10 +631,15 @@ def bans_before(store: Store, g: Game) -> dict[str, dict[str, float]]:
 
 
 _MODEL_CACHE: dict[str, DraftModel] = {}
+KEPT_DAYS = 20
 
 
 def get_model(store: Store, as_of: datetime | None = None) -> DraftModel:
     key = as_of.date().isoformat() if as_of else "latest"
     if key not in _MODEL_CACHE:
-        _MODEL_CACHE[key] = DraftModel(store, as_of)
+        model = _MODEL_CACHE[key] = DraftModel(store, as_of)
+        # Every past series somebody opens needs the model of its morning. Keep the last few, and today's for good.
+        for old in [k for k in list(_MODEL_CACHE) if k != "latest"][:-KEPT_DAYS]:
+            _MODEL_CACHE.pop(old, None)
+        return model
     return _MODEL_CACHE[key]

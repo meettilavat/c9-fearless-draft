@@ -136,9 +136,9 @@ and as somebody who had never heard of it. They found what all the builders had 
   together with what we want.
 
 **The same question, asked of other matches.** Until then, every result came from the record the app was made with. With
-the public record the agent could ask again, in 1,160 series from other leagues, seasons and events, and it wrote down
-what would count before it looked. The effect was there, and weaker. The strictest part was Worlds, which began after
-the last match the app was made from. There the app expected too much, and the Proof page says so. Then the agent
+the public record the agent could ask again, in 1,160 series from other leagues, seasons and events, and what would
+count was written down before it looked. The effect was there, and weaker. The strictest part was Worlds, which began
+after the last match the app was made from. There the app expected too much, and the Proof page says so. Then the agent
 noticed that the factors behind the app's percentages had been set on months that included Worlds. It left Worlds out
 and fitted them again. None of them moved, and the test had never used them, but now nothing in the app was set on those
 matches.

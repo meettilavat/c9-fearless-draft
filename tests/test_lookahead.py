@@ -192,6 +192,7 @@ def test_the_other_team_mostly_does_what_we_expect(model, teams):
     state = DraftState(us, them, first="red")
     replies = [lookahead.reply(model, state, seed, 0) for seed in range(600)]
     assert replies[:50] == [lookahead.reply(model, state, seed, 0) for seed in range(50)]
+    assert replies[:50] != [lookahead.reply(model, state, seed, 1) for seed in range(50)], "every game has its own luck"
     p = model.probabilities(state, "ban", "red") ** model.heat(state, "ban")
     champion, n = Counter(replies).most_common(1)[0]
     assert n / 600 == pytest.approx((p / p.sum())[model.cidx[champion]], abs=0.06) and len(set(replies)) > 10

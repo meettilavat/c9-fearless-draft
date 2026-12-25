@@ -93,6 +93,7 @@ def with_reported_rosters(model: DraftModel, path: Path = ROSTER_PATH) -> tuple[
     lineups, pools, names, teams, info, role_of = {}, {}, {}, {}, {}, {}
     for team, entry in data["teams"].items():
         tid = ids[team]
+        role_of |= {player: role for role, player in entry["lineup"].items()}
         if played_since(tid):
             continue  # their last match knows better
         if tid.startswith("new:"):
@@ -102,7 +103,6 @@ def with_reported_rosters(model: DraftModel, path: Path = ROSTER_PATH) -> tuple[
             pid = known(player, role)
             names.setdefault(pid, model.player_name.get(pid, player))
             lineups[tid][role] = pid
-            role_of[player] = role
         before = set(model.lineup.get(tid, {}).values())
         info[tid] = {"season": data["season"], "status": entry["status"], "source": entry["source"],
                      "checked": data["checked"], "returning": sum(p in before for p in lineups[tid].values())}
@@ -137,6 +137,8 @@ def apply_edits(model: DraftModel, edits: Edits) -> DraftModel:
     m = model.with_rosters({t: {r: p for r, p in lu.items() if r in ROLES} for t, lu in edits.lineups.items()},
                            player_names={k: v for k, v in names.items() if k not in model.player_name})
     role_of = {p: r for lu in m.lineup.values() for r, p in lu.items()}
+    # Somebody the coach has moved can still be in a line-up at their old place. The coach's word counts.
+    role_of |= {p: r for lu in edits.lineups.values() for r, p in lu.items() if r in ROLES}
     # Champions nobody has brought to stage. All we know about them is who has them, and that says which role they play.
     new: dict[str, set[str]] = {}
     for pid, levels in edits.pools.items():

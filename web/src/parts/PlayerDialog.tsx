@@ -7,7 +7,7 @@ import { either } from '../lib/share'
 import { ChampionPicker, Choice } from './controls'
 import { Magnet } from './Magnet'
 
-interface Stage { usual: Role | null; stage_games: number; last_team: string | null; champions: { champion: string; games: number; wins: number }[] }
+interface Stage { usual: Role | null; roles: Role[]; stage_games: number; last_team: string | null; champions: { champion: string; games: number; wins: number }[] }
 
 const LEVELS: [Level, string][] = [['main', 'Main'], ['ready', 'Ready'], ['off', 'Won’t play']]
 
@@ -23,7 +23,7 @@ export function PlayerDialog({ team: teamId, role, onClose }: { team: string; ro
   const [name, setName] = useState('')
   useEffect(() => dialog.current?.showModal(), [])
 
-  const swapped = !!stage?.usual && stage.usual !== role
+  const swapped = !!stage?.usual && !stage.roles.includes(role)
   const fromStage = swapped ? [] : (stage?.champions ?? [])
   const added = Object.keys(levels).filter((c) => !fromStage.some((x) => x.champion === c))
   const rows = [...added.map((champion) => ({ champion, games: 0 })), ...fromStage]

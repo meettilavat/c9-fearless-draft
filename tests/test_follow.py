@@ -319,3 +319,19 @@ def test_a_browser_that_leaves_closes_the_feed(quick, monkeypatch, version):
     sent = asyncio.run(visit())
     assert state["closed"] and state["lines"] < 40, "it stopped reading soon after the browser left"
     assert any(m.get("body") == b": still here\n\n" for m in sent)
+
+
+def test_the_next_plan_is_for_whoever_plays(monkeypatch):
+    """A substitute comes in for game 1. The plan from the end of the draft couldn't know, so there is another one."""
+    monkeypatch.setattr(planner, "RUNS", 200)
+    team = SHORT.team2
+    out = next(p for p in SHORT.games[0].picks if p.team_id == team and p.role == "mid")
+    lines = list(follow.source(STORE, SHORT.series_id))
+    at = next(i for i, line in enumerate(lines) if "series-started-game" in line)  # not before: that's when the feed says it
+    lines[:] = [*lines[:at], *(line.replace(f'"id": "{out.player_id}", "name": "{out.player}"', '"id": "sub", "name": "Sub"') for line in lines[at:])]
+    story = told(lines, SHORT.series_id, us=SHORT.team1)
+    first, second = [m for m in story if m["kind"] == "plan" and m["game"] == 2]
+    assert (first["players"][team]["mid"], second["players"][team]["mid"]) == (out.player, "Sub")
+    assert "mid" in {t["role"] for t in first["targets"]} and "mid" not in {t["role"] for t in second["targets"]}
+    row = next(p for m in story if m["kind"] == "played" for p in m["players"] if p["player"] == "Sub")
+    assert row["role"] == "mid" and not row["known"]

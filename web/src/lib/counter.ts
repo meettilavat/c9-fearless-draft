@@ -14,14 +14,17 @@ export interface CounterData {
   next: { role: Role; from: number; normal: number; off: number } | null // whom to go after once we've seen it
 }
 
+/** Whether this answer is about this plan. While a new one is on its way, the one before is still there. */
+export const isAbout = (answer: CounterData | undefined, plan: PlanData, { role, strength }: Aim) =>
+  answer?.them === plan.teams[1].id && answer.role === role && answer.strength === strength
+
 /** What is left of this plan if they answer it. Waits for the plan itself, so the two don't slow each other down. */
-export function useCounter(plan: PlanData, { role, strength }: Aim) {
+export function useCounter(plan: PlanData, aim: Aim) {
   const { meta, series, edits } = useApp()
   const body = useMemo(() => planRequest(meta, series, edits), [meta, series, edits])
   const waiting = useQuery('/api/plan', body).loading // the page has asked for it already
-  const query = useQuery<CounterData>(waiting ? null : '/api/counter', { ...body, role, strength })
-  const same = !query.error && query.data?.them === plan.teams[1].id
-  return { ...query, data: same ? query.data : undefined }
+  const query = useQuery<CounterData>(waiting ? null : '/api/counter', { ...body, ...aim })
+  return { ...query, data: !query.error && isAbout(query.data, plan, aim) ? query.data : undefined }
 }
 
 const nameOf = (team: PlanData['teams'][number], role: Role) => team.players.find((p) => p.role === role)?.player

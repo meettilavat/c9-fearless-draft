@@ -83,7 +83,7 @@ def player(player_id: str):
     m, _ = rosters.live()
     roles = m.player_role.get(player_id)
     return {"id": player_id, "usual": roles.most_common(1)[0][0] if roles else None,
-            "stage_games": roles.total() if roles else 0,
+            "roles": [r for r in ROLES if roles and roles[r]], "stage_games": roles.total() if roles else 0,
             "last_team": get_store().team_name(m.player_team[player_id]) if player_id in m.player_team else None,
             "champions": [{"champion": e.champion, "games": e.games, "wins": e.wins} for e in m.pool(player_id) if e.games]}
 
@@ -147,8 +147,8 @@ def memory_of(us: str, them: str, games: list[Bans]) -> dict[str, dict[str, floa
 
 
 class PlayedGame(BaseModel):
-    us: list[str]  # the five champions each team picked
-    them: list[str]
+    us: list[str] = Field(max_length=5)  # the champions each team picked
+    them: list[str] = Field(max_length=5)
     bans: Bans = Field(default_factory=Bans)
 
 
@@ -273,7 +273,7 @@ def draft(req: DraftRequest):
     check_teams(m, req.us, req.them)
     blue, red = (req.us, req.them) if req.us_side == "blue" else (req.them, req.us)
     state = DraftState(blue, red, [(a.action, a.side, a.champion) for a in req.actions], req.gone, req.first_side,
-                       memory_of(req.us, req.them, req.bans_before))
+                       memory_of(req.us, req.them, req.bans_before), len(req.bans_before))
     gone = req.gone | {a.champion for a in req.actions}
     advice = {**m.advise(state, req.us_side, planned=tuple(req.planned)), "pools": {"us": m.pools(req.us, gone), "them": m.pools(req.them, gone)},
               "roles": {side: m.assign_roles(state.team_for(side), state.picks(side)) for side in ("blue", "red")}}
@@ -372,7 +372,7 @@ def replay(series_id: str):
                 e = m.player_pool.get(p.player_id, {}).get(p.champion)
                 played.append({"side": g.side_of(t), "role": p.role, "player": p.player, "champion": p.champion,
                                "games_before": e.games if e else 0, "off": m.off_comfort(p.player_id, p.role, p.champion),
-                               "said": round(float(said[t][g.number - 1][r]), 3) if t in said and m.view(t).known[r] else None})
+                               "said": round(float(said[t][g.number - 1][r]), 3) if p.player_id == lineups.get(t, {}).get(p.role) and m.view(t).known[r] else None})
         out.append({"number": g.number, "patch": g.patch, "blue": s.team_name(g.blue), "red": s.team_name(g.red),
                     "first_side": g.first_side, "winner": g.side_of(g.winner), "minutes": round((g.duration_s or 0) / 60),
                     "locked": sorted(locks), "steps": steps, "played": played})
@@ -414,13 +414,14 @@ def past_meetings(us: str, them: str, season: int | None = None):
 
 # ---- static web app -----------------------------------------------------------------------------------
 if WEB_DIST.exists():
+    PAGES = {f.relative_to(WEB_DIST).as_posix() for f in WEB_DIST.rglob("*") if f.is_file()}
+
     app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        f = WEB_DIST / path
-        if path and f.is_file() and WEB_DIST in f.resolve().parents:
-            return FileResponse(f)
+        if path in PAGES:  # looked up and never opened to see: a path can name another computer
+            return FileResponse(WEB_DIST / path)
         if path.startswith("api/"):
             raise HTTPException(404, "Unknown endpoint")
         return FileResponse(WEB_DIST / "index.html")
