@@ -12,13 +12,14 @@ how often teams have done it. Run both with:  uv run python -m fearless.counter
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timezone
 from itertools import permutations
 
 import numpy as np
 
-from . import planner, rosters
+from . import meetings, planner, rosters
 from .config import ROLES
 from .data import Game, Store
 from .draft import DraftModel, bans_before, fearless_locks_before, state_from_game
@@ -72,20 +73,36 @@ def answered(model: DraftModel, us: str, them: str, role: str, strength: str = "
 
 
 # ---- every answer, on many matchups ---------------------------------------------------------------------
-def study(model: DraftModel, pairs: list[tuple[str, str]], best_of: int, runs: int = 600) -> dict[str, np.ndarray]:
-    """We go after their most exposed player, and both teams try what they can. Off comfort, as averages over the pairs:
+COLUMNS = ("target late", "than normally", "if it can end early", "target in all games", "their other four late", "second target after",
+           "our most exposed late")
 
-    the target late and in all games, their other four late, the second target from the second late game on, and our most
-    exposed player late.
+
+def needed(store: Store, best_of: int) -> np.ndarray:
+    """How often each game of a series this long gets played."""
+    lengths = np.zeros(best_of)
+    for s in store.series.values():
+        games = meetings.played(s)
+        if meetings.best_of(s) == best_of and games and max(Counter(g.winner for g in games).values()) > best_of // 2:
+            lengths[:len(games)] += 1
+    return lengths / lengths[0]
+
+
+def study(model: DraftModel, pairs: list[tuple[str, str]], best_of: int, runs: int = 400) -> dict[str, np.ndarray]:
+    """We go after their most exposed player, and both teams try what they can. How often are these off comfort?
+
+    The target late, how much more that is than if we draft normally, and what it is if a series ends once somebody has won
+    it. The target in all games, their other four late, the second target from the second late game on, and our most exposed
+    player late. For each case the averages over the pairs, and their errors.
     """
     games, late = planner.games_left(best_of, 0)
     early, deep = games[:late[0]], games[late[0]:]
-    before = np.arange(best_of)[:, None] < late[0]
-    found: dict[str, list] = {}
+    before, weights = np.arange(best_of)[:, None] < late[0], needed(model.store, best_of)[late]
+    found, opponents = {}, []
     for us, them in pairs:
         targets, ours = (planner.plan(model, *teams, best_of, runs=runs)["targets"] for teams in ((us, them), (them, us)))
         if len(targets) < 2 or not ours:
             continue
+        opponents.append(them)
         a, b, x = (t["role"] for t in (*targets[:2], ours[0]))
         usual, swapped = (simulate(model, *teams, best_of, runs, seed=11) for teams in ((us, them), (them, us)))
         first, second = (planner.theirs(model, us, them, role, usual, late, set()) for role in (a, b))
@@ -116,12 +133,21 @@ def study(model: DraftModel, pairs: list[tuple[str, str]], best_of: int, runs: i
             mine, theirs = (x if isinstance(x, Lean) else planner.make_lean(model, games, x) for x in case)
             sim = simulate(model, us, them, best_of, runs, seed=21, lean=mine, their_lean=theirs)
             our_off, their_off = (off_comfort(model, t, played) for t, played in zip((us, them), sim.played))
-            target, rest = ROLES.index(a), [r for r in range(5) if r != ROLES.index(a)]
-            return [their_off[late][..., target].mean(), their_off[..., target].mean(), their_off[late][..., rest].mean(),
+            target, rest = their_off[..., ROLES.index(a)].mean(1), [r for r in range(5) if r != ROLES.index(a)]
+            return [target[late].mean(), np.average(target[late], weights=weights), target.mean(), their_off[late][..., rest].mean(),
                     their_off[late[1:]][..., ROLES.index(b)].mean(), our_off[late][..., ROLES.index(x)].mean()]
-        for name, row in zip(cases, planner.side_by_side(measure, list(cases.values()))):
+        rows = np.array(planner.side_by_side(measure, list(cases.values())))
+        for name, row in zip(cases, np.insert(rows, 1, rows[:, 0] - rows[0, 0], axis=1)):
             found.setdefault(name, []).append(row)
-    return {name: np.mean(rows, 0) for name, rows in found.items()}
+    return {name: np.stack([np.mean(rows, 0), _error(np.array(rows), opponents)]) for name, rows in found.items()}
+
+
+def _error(rows: np.ndarray, groups: list[str]) -> np.ndarray:
+    """The error of the averages. Rows of one group aren't independent: against the same team we go after the same players."""
+    names, group = np.unique(groups, return_inverse=True)
+    pull = np.zeros((len(names), rows.shape[1]))
+    np.add.at(pull, group, rows - rows.mean(0))
+    return np.sqrt((pull ** 2).sum(0) * len(names) / max(len(names) - 1, 1)) / len(rows)
 
 
 # ---- do teams do it? -----------------------------------------------------------------------------------
@@ -169,10 +195,12 @@ def _r(x: np.ndarray) -> float:
 
 def main() -> None:
     model, reported = rosters.live()
+    pairs = list(permutations(reported or model.lineup, 2))
     for best_of in (5, 3):
-        print(f"Best of {best_of}, off comfort: target late, target in all games, their other four late, second target after we have seen it, our most exposed late")
-        for name, off in study(model, list(permutations(reported, 2)), best_of).items():
-            print(f"  {name:75}", "  ".join(f"{100 * x:3.0f}%" for x in off))
+        print(f"\nBest of {best_of}, {len(pairs)} pairings. How often each game is played:", *(f"{x:.0%}" for x in needed(model.store, best_of)))
+        print("Off comfort, in points and with the error:", "  ".join(COLUMNS))
+        for name, (off, error) in study(model, pairs, best_of).items():
+            print(f"  {name:75}", " ".join(f"{100 * x:5.1f} ({100 * e:3.1f})" for x, e in zip(off, error)))
     for name, found in on_stage().items():
         print(name, found)
 

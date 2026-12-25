@@ -1,5 +1,6 @@
 """What if they see it coming: the other team has a plan too. And what our own plan costs one of our players."""
 from datetime import timedelta
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -190,15 +191,33 @@ def test_bad_requests_say_what_is_wrong(change, status):
 # ---- the study behind the choice of answer and reply -------------------------------------------------
 def test_the_study_tries_every_answer(model):
     found = counter.study(model, [(US, THEM)], 5, runs=300)
-    late, every, _, second, exposed = (dict(zip(found, column)) for column in zip(*found.values()))
+    late, more, ends_early, every, _, second, exposed = (dict(zip(found, column)) for column in zip(*(mean for mean, _ in found.values())))
+    usual = late["we draft normally"]
+    assert len(more) == 28 and more == pytest.approx({name: off - usual for name, off in late.items()})
+    assert ends_early["we draft normally"] < usual, "the last game is the hardest on a pool, and it's the one that gets played least"
     for ours in ("we lean in", "we go all in"):
         met = f"{ours}, they open"
-        assert late[ours] > late["we draft normally"] > late[f"{met} every late game with one"], "that one takes away more than we had gained"
+        assert late[ours] > usual > late[f"{met} every late game with one"], "that one takes away more than we had gained"
         assert late[ours] > late[f"{met} with one from the second late game on"] > late[f"{met} every late game with one"]
         assert late[f"{ours}, they ban the champion we are about to take"] > late[ours] - 0.1, "a ban lasts one game"
         assert every[f"{ours}, they keep off their champions before the late games"] > every[ours], "saving them costs more games than it saves"
         assert second[f"{met} with one and we go after the second target"] > second[f"{met} every late game with one"] + 0.05
         assert exposed[f"{ours}, they do the same to us"] > exposed[ours] + 0.1
+
+
+def test_how_often_a_game_gets_played():
+    def series(best_of, winners):
+        return SimpleNamespace(format=f"best-of-{best_of}", games=[SimpleNamespace(valid=True, winner=w) for w in winners])
+    five = [series(5, "aaa"), series(5, "abaa"), series(5, "ababb")]
+    store = SimpleNamespace(series=dict(enumerate([*five, series(5, "ab"), series(3, "aa")])))  # the fourth one isn't over
+    assert counter.needed(store, 5) == pytest.approx([1, 1, 1, 2 / 3, 1 / 3])
+    assert counter.needed(store, 3) == pytest.approx([1, 1, 0])
+
+
+def test_seven_plans_against_one_team_count_as_one():
+    by_team = np.random.default_rng(5).normal(size=(8, 1))
+    error = counter._error(np.repeat(by_team, 7, axis=0), [f"t{i}" for i in range(8) for _ in range(7)])
+    assert error == pytest.approx(by_team.std(ddof=1) / np.sqrt(8))
 
 
 def test_the_stage_check_finds_a_players_own_champions(monkeypatch):
