@@ -1,5 +1,54 @@
-/* ---- proof: the other team's picks ---- */
-.claim figure > .hint { margin-top: 14px; }
+/* ---- proof: the same question, asked twice ---- */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px clamp(32px, 6vw, 96px); }
+.twice { margin-top: 30px; }
+.twice .pair { row-gap: 0; }
+.twice .pair > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; } /* the bars start level, however long the lines above are */
+.twice .pair p { margin: 4px 0 14px; color: var(--ink-2); }
+.twice + .hint { margin-top: 18px; }
+.twice ~ .hint + .hint { margin-top: 8px; }
+.claim figure > .hint, .keys + .pair { margin-top: 14px; }
+.claim .bars.wide { gap: 14px; }
+.claim .bars.wide > div { grid-template-columns: 164px 1fr; }
+.claim dt small { display: block; }
+.closer details { border-top: 1px solid var(--rule); }
+.closer details:last-child { border-bottom: 1px solid var(--rule); }
+.closer summary { padding: 11px 0; font-size: 18px; font-weight: 600; cursor: pointer; }
+.closer summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.closer ul { display: grid; gap: 10px; max-width: 90ch; padding: 2px 0 20px; }
+.closer p { max-width: 90ch; margin: 2px 0 18px; }
+.closer .numbers { max-width: 760px; margin: 2px 0 24px; }
+.closer td small { white-space: nowrap; }
+.closer [scope='rowgroup'] { padding: 16px 0 8px; font-weight: 700; }
+@media screen and (max-width: 860px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .twice .pair > div + div { margin-top: 28px; }
+  .closer td small { display: block; }
+  .closer .numbers tr > * + * { padding-inline: 5px; }
+}
+/* Landscape: the results on the first sheet, then what it can't do and the closer look, unfolded. The series are links, so they stay on screen. */
+@media print {
+  .surface:has(.twice) .real { display: none; }
+  .surface:has(.twice) :is(.lead, .claim > div p, .measure) { max-width: none; margin-top: 3px; font-size: 12px; }
+  .surface:has(.twice) :is(.hint, .keys, small) { max-width: none; font-size: 10px; }
+  .twice, .fresh > section.claim, .claim + section { margin-top: 14px; }
+  .twice .pair p, figcaption { margin-bottom: 6px; }
+  .claim { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); break-inside: avoid; }
+  .claim > div { gap: 6px; }
+  .bars.wide > div, .claim .bars.wide > div { grid-template-columns: 104px 1fr; }
+  .claim .bars.wide { gap: 6px; }
+  .hit-row { grid-template-columns: 60px 1fr; }
+  .hit-row .track { height: 26px; }
+  .fresh > section:has(.limits) { break-before: page; }
+  .limits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 22px; }
+  .limits b { font-size: 12.5px; }
+  .closer summary { padding: 6px 0; font-size: 12.5px; list-style: none; }
+  .closer details { break-inside: avoid; }
+  .closer details::details-content { content-visibility: visible; }
+  .closer ul { gap: 3px; max-width: none; padding: 0 0 8px; }
+  .closer p { max-width: none; margin: 0 0 6px; }
+  .closer .numbers { margin: 0 0 8px; }
+  .closer .numbers :is(th, td) { padding-block: 2px; font-size: 10.5px; }
+}
 
 /* ---- proof: past meetings ---- */
 .look-back { margin-bottom: 18px; font-size: 18px; font-weight: 600; }
@@ -38,7 +87,6 @@
   .surface:has(.past) .lead { max-width: none; margin-top: 3px; font-size: 12px; }
   .verdict { margin-top: 10px; }
   .past { margin: 6px 0; }
-  .past thead th:nth-child(1) { width: 92px; }
   .past thead th:nth-child(2) { width: 312px; }
   .past th, .past td { padding: 5px 10px 6px 0; }
   .past small, .past .lost, .past-head ~ .hint { max-width: none; font-size: 10px; }

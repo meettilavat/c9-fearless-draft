@@ -175,6 +175,7 @@ def test_scouting_a_team_a_player_and_a_past_series(ask):
 def test_how_accurate_is_about_real_matches_even_in_the_demo(ask):
     text = ask("how_accurate")
     assert f"{api.proof()['games']} real LCS and LEC games" in text and mcp_server.MADE_UP not in text
+    assert f"in {api.evidence()['public']['series']} other series" in text
 
 
 def test_a_first_start_builds_the_league_and_keeps_stdout_for_the_protocol(tmp_path):

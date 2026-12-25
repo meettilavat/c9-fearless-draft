@@ -167,7 +167,6 @@ export interface ReplayGame {
   locked: string[]
   steps: ReplayStep[]
   played: { side: Side; role: Role; player: string; champion: string; games_before: number; off: boolean; said: number | null }[]
-  gold: { minute: number; blue_lead: number }[]
 }
 export interface Replay {
   series_id: string
@@ -184,7 +183,8 @@ export interface Replay {
 
 export interface HitRates { n: number; top1: number; top3: number; top5: number; top10: number }
 export interface Bin { from: number; to: number; said: number; happened: number; n: number }
-export type Accuracy = Record<Kind, { model: HitRates; popular: HitRates }>
+/** `popular_open` always names the most popular champions for the roles that are still open. */
+export type Accuracy = Record<Kind, { model: HitRates; popular: HitRates; popular_open: HitRates }>
 export interface ProofData {
   start: string
   end: string
