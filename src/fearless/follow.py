@@ -1,7 +1,7 @@
 """Follow a series from its match feed: what the app expects, what happens, and the plan for the next game.
 
 A feed is any iterable of lines in GRID's event format. Two sources are here: a recorded feed (`recorded`), and a series
-from the index told in the same format (`played_back`), which is how the made-up league gets one. A live connection
+from the index told in the same format (`played_back`), for the public record and the made-up league. A live connection
 would be a third. We had no live access, so all of this has only been tested on recorded feeds.
 
 `Feed` keeps what the lines have said so far, `lay_out` puts a draft on its 20 steps, and `messages` adds the model.
@@ -23,7 +23,7 @@ from pathlib import Path
 from starlette import concurrency
 
 from . import planner
-from .config import DATA_DIR, DEMO, ROLES
+from .config import DATA_DIR, ROLES, SOURCE
 from .data import DRAFT_ORDER, DraftAction, Store, draft_order, other, parse_time
 from .draft import COMFORT_GAMES, DraftModel, DraftState, ban_memory, get_model
 
@@ -219,7 +219,7 @@ def played_back(store: Store, series_id: str) -> Iterator[str]:
 def source(store: Store, series_id: str) -> Iterator[str]:
     """The recorded feed if it's on this computer, or else the series from the index."""
     path = DATA_DIR / "lol" / f"events_{series_id}_grid.jsonl.zst"
-    return recorded(path) if not DEMO and path.exists() else played_back(store, series_id)
+    return recorded(path) if SOURCE == "grid" and path.exists() else played_back(store, series_id)
 
 
 # ---- the model next to the feed -------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 
-# There is no match data here: everything runs on the made-up league.
+# The licensed match data isn't here: the tests run on the made-up league, the app on the public record.
 jobs:
   engine:
     name: Engine and API

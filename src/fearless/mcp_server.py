@@ -1,8 +1,8 @@
 """Fearless for AI agents: an MCP server on stdin and stdout, so Junie, JetBrains Air or any other MCP client can ask
 "Who on LYON can we run out of champions, and what do we take in game 1?" and answer with the app's own numbers.
 
-  uv run fearless mcp           real matches once `fearless setup` has run, the made-up league before that
-  uv run fearless mcp --demo    always the made-up league
+  uv run fearless mcp           the licensed matches once `fearless setup` has run, the public record before that
+  uv run fearless mcp --demo    always the public record
 
 A tool here is a short text around a function the web app calls too (api.py), so the two can't disagree. To add one,
 write a function that takes names and returns text, and put @tool("Title") above it. Its docstring is what the agent
@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import sys
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Iterable
 from contextlib import redirect_stdout
 from difflib import get_close_matches
@@ -28,13 +29,14 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from . import api, demo, rosters
-from .config import DEMO, INDEX_PATH, ROLES
+from .config import DEMO, INDEX_PATH, ROLES, SOURCE
 from .data import DRAFT_ORDER, draft_order, get_store, other
 from .draft import COMFORT_GAMES, DraftModel
 
 OFF_COMFORT = f"Off comfort means on a champion the player has fewer than {COMFORT_GAMES} stage games on in the data."
 SIMULATED = "Simulated with the draft model choosing for both teams. It says how teams draft, not who wins."
 MADE_UP = "This is the made-up demo league: its teams, players and matches are invented."
+PUBLIC = "The matches come from Leaguepedia, the public record of pro games (https://lol.fandom.com, CC BY-SA 3.0)."
 LICENSED = """The match data is licensed for local use. Don't write it to files in the repository and don't send it to \
 other services. Short summaries and totals are fine."""
 
@@ -44,7 +46,7 @@ for the rest of the series. Ask it whose champion pool can be run dry, what to p
 a team or player drafts, what comes next in a draft, and how a past series went. Names can be short: "C9", "ksante".
 Say what a number is when you pass it on. Plans and drafts are simulated or predicted, scouting facts are counted from \
 matches. {OFF_COMFORT} Nothing here is a chance of winning.
-{MADE_UP + " Real ones need the GRID data and `uv run fearless setup`." if DEMO else LICENSED}""")
+{dict(demo=MADE_UP, public=PUBLIC, grid=LICENSED)[SOURCE]}""")
 
 
 def tool(title: str, always_real: bool = False) -> Callable[[Callable[..., str]], Callable[..., str]]:
@@ -80,7 +82,7 @@ def live() -> DraftModel:
 
 
 def key(name: str) -> str:
-    return rosters.norm(unicodedata.normalize("NFKD", name))  # LEVIATÁN is leviatan
+    return rosters.norm(unicodedata.normalize("NFKD", name.replace("Ø", "O")))  # LEVIATÁN is leviatan, LØS is los
 
 
 def initials(name: str) -> str:
@@ -96,6 +98,8 @@ def find(kind: str, name: str, names: dict[str, list[str]], hint: str = "") -> s
         (1, lambda n: key(n) == q), (2, lambda n: initials(n) == q), (2, lambda n: q in map(key, n.split())),
         (3, lambda n: key(n).startswith(q)), (2, lambda n: initials(n).startswith(q)),
         (3, lambda n: any(key(w).startswith(q) for w in n.split()))]
+    if kind == "team":
+        tests.append((3, lambda n: bool(re.match(".*".join(q), key(n)))))  # BLG is Bilibili Gaming, FNC is Fnatic
     for shortest, same in tests:
         hits = [i for i, spellings in names.items() if len(q) >= shortest and any(map(same, spellings))]
         if len(hits) == 1:
@@ -117,7 +121,10 @@ def team_id(name: str | None) -> str:
 
 
 def player_id(name: str) -> str:
-    return find("player", name, {p: [n] for p, n in live().player_name.items()})
+    m = live()
+    shared = Counter(map(key, m.player_name.values()))  # two players with one name go by their teams too
+    return find("player", name, {p: [f"{n} of {get_store().team_name(m.player_team.get(p))}", n] if shared[key(n)] > 1 else [n]
+                                 for p, n in m.player_name.items()})
 
 
 def champion(name: str) -> str:
@@ -172,8 +179,9 @@ def take_first(worth: dict, name: str) -> tuple[str, list[str]]:
     return text + (f" Hardly worth a pick: {listed(weak)}." if weak else ""), [p["champion"] for p in best[:3]]
 
 
-def pool(champions: list[dict]) -> str:
-    return ", ".join(f"{c['champion']} {c['games']} ({c['wins']} won)" for c in champions)
+def pool(champions: list[dict], typed: bool = False) -> str:
+    """Champions with games and wins. A pool typed in from public statistics has no wins."""
+    return ", ".join(f"{c['champion']} {c['games']}" + ("" if typed else f" ({c['wins']} won)") for c in champions)
 
 
 # ---- tools --------------------------------------------------------------------------------------------------
@@ -186,7 +194,8 @@ def list_teams(league: Annotated[str | None, Field(description="Only this league
     if not teams:
         leagues = sorted({t["league"] for t in meta["teams"]})
         raise ToolError(f"There is no league called {league!r} in the data. Choose {listed(leagues, 'or')}.")
-    return "\n".join([f"{data['games']} games from {data['from']} to {data['to']}, latest patch {data['patch']}.", "",
+    return "\n".join([f"{data['games']} games from {data['from']} to {data['to']}, latest patch {data['patch']}."
+                      + (f" {PUBLIC}" if SOURCE == "public" else ""), "",
                       *(f"- {t['name']} ({t['league']}, {count(t['games'], 'game')}): "
                         + ", ".join(f"{p['name']} {role}" for role, p in t["lineup"].items()) for t in teams)])
 
@@ -353,7 +362,7 @@ def scout_team(
     out += ["", f"Players, with their comfort champions ({COMFORT_GAMES} or more stage games):"]
     for p in rep["players"]:
         out.append(f"- {p['player']} ({p['role']}): {p['depth']}. "
-                   + (pool(p["champions"][:5]) or "Nothing known yet."))
+                   + (pool(p["champions"][:5], p["edited"]) or "Nothing known yet."))
     if rep["standouts"]:
         out += ["", "What stands out against the league in the same period (two standard errors or more):",
                 *(f"- {s['text']} {s['detail']}" for s in rep["standouts"][:8])]
@@ -377,11 +386,15 @@ def player_pool(player: Annotated[str, Field(description="A player's name, such 
     """Every champion a player has brought to stage in the data, with games and wins, and their role and team."""
     m, pid = live(), player_id(player)
     p = api.player(pid)
-    now = next(((t, role) for t, five in m.lineup.items() for role, q in five.items() if q == pid), None)
+    reported = rosters.live()[1]  # these line-ups first: the last one of a team they have left names them too
+    now = next(((t, role) for t in sorted(m.lineup, key=lambda t: t not in reported) for role, q in m.lineup[t].items() if q == pid), None)
     comfort = [c for c in p["champions"] if c["games"] >= COMFORT_GAMES]
     rare = [c["champion"] for c in p["champions"] if c["games"] < COMFORT_GAMES]
     out = [f"{m.player_name[pid]}: {count(p['stage_games'], 'stage game')} in the data"
            + (f", most at {p['usual']}, last for {p['last_team']}" if p["usual"] else "") + "."]
+    typed = pid in m.edited
+    if typed:
+        out.append("Not all of their games are in the data, so what follows also has games from public statistics.")
     title = "Comfort champions, "
     if now:
         out.append(f"Now {now[1]} for {m.team_name(now[0])}.")
@@ -390,7 +403,7 @@ def player_pool(player: Annotated[str, Field(description="A player's name, such 
             title = "Played "
     return "\n".join([
         *out, "",
-        f"{title}{COMFORT_GAMES} or more games, most used lately first ({len(comfort)}): {pool(comfort) or 'none'}.",
+        f"{title}{COMFORT_GAMES} or more games, most used lately first ({len(comfort)}): {pool(comfort, typed) or 'none'}.",
         f"Played once or twice ({len(rare)}): {', '.join(rare) or 'none'}."])
 
 
@@ -550,7 +563,7 @@ def run() -> None:
     with redirect_stdout(sys.stderr):
         if DEMO and not INDEX_PATH.exists():
             demo.build()
-        if not INDEX_PATH.exists():
+        if SOURCE == "grid" and not INDEX_PATH.exists():
             sys.exit(f"There is no match data at {INDEX_PATH}.")
         Thread(target=live, daemon=True).start()  # connect at once, and have the model ready for the first question
     mcp.run()

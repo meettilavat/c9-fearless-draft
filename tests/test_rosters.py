@@ -21,10 +21,11 @@ def test_a_sourced_pool_is_combined_with_the_games_in_the_data(tmp_path):
     player = model.lineup[team]["top"]
     name = model.player_name[player]
     most, *_, least = model.pool(player)
+    more = sum(e.games for e in model.pool(player)) + 5
     m, info = reported(tmp_path, model, model.team_name(team), {"top": name},
-                       {name: {most.champion: most.games + 5, least.champion: 0, "Not A Champion": 9}})
+                       {name: {most.champion: more, least.champion: 0, "Not A Champion": 9}})
     pool = m.player_pool[player]
-    assert pool[most.champion].games == most.games + 5  # the public count is higher
+    assert pool[most.champion].games == more  # the public count is higher
     assert pool[least.champion].games == least.games  # the data has more
     assert set(pool) == set(model.player_pool[player])  # nothing lost, nothing unknown added
     assert info[team]["returning"] == 1

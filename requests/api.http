@@ -1,10 +1,10 @@
 # Every request the web app can make, in the order a coach would.
 #
-# Start "Fearless" or "Demo on made-up data" and choose the environment "app" above. Then run the whole file, or run the
+# Start "Fearless" or "Demo on public matches" and choose the environment "app" above. Then run the whole file, or run the
 # first request and after that any other: the first one stores the ids that the others use. After that you can also
 # watch a series in follow.http.
 #
-# PyCharm keeps the answers in .idea/httpRequests, which git ignores. Real matches are licensed, so leave them there.
+# PyCharm keeps the answers in .idea/httpRequests, which git ignores. GRID's matches are licensed, so leave them there.
 
 ### Teams, players, champions and the season
 GET {{host}}/api/meta
@@ -18,7 +18,7 @@ GET {{host}}/api/meta
         const off = champions.filter((c) => Math.abs(Object.values(c.roles).reduce((a, b) => a + b) - 1) > 0.01);
         client.assert(off.length === 0, off.map((c) => c.name).join(", "));
     });
-    client.log(`${data.games} games${data.demo ? " of a made-up league" : ""}, ${data.from} to ${data.to}`);
+    client.log(`${data.games} games, ${data.from} to ${data.to}`);
     client.global.set("us", us);
     client.global.set("them", them);
     client.global.set("player", teams.find((t) => t.id === them).lineup.mid.id);
@@ -169,7 +169,7 @@ GET {{host}}/api/meetings?us={{us}}&them={{them}}
     });
 %}
 
-### How often the app was right on real matches, also when it runs on made-up ones
+### How often the app was right on real matches
 GET {{host}}/api/proof
 
 > {%
