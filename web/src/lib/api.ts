@@ -12,6 +12,7 @@ export type ByRole<T> = Partial<Record<Role, T>>
 export interface Edits {
   lineups: Record<string, ByRole<string>>
   pools: Record<string, Record<string, Level>>
+  disabled?: string[] // champions Riot has taken out of pro play for now, in order. Missing when there are none
 }
 
 export interface RosterInfo { season: string; status: string; source: string; checked: string; returning: number }

@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { Champion } from '../lib/api'
+import { useChampions, type AnyChampion } from '../lib/champions'
 import { pct } from '../lib/format'
 import { search } from '../lib/search'
-import { useApp } from '../lib/series'
 import { vars } from '../lib/style'
 import { Magnet } from './Magnet'
 
@@ -40,22 +39,24 @@ export function Stroke({ value, mark, tip, children }: { value: number; mark?: n
   )
 }
 
-/** Type a few letters, press Enter. */
-export function ChampionPicker({ label, exclude, onPick, onClose, autoFocus }: {
+/** Type a few letters, press Enter. `all` also finds champions the plan can't use yet, because no player has them. */
+export function ChampionPicker({ label, exclude, onPick, onClose, autoFocus, all }: {
   label: string
   exclude?: Set<string>
   onPick: (champion: string) => void
   onClose?: () => void
   autoFocus?: boolean
+  all?: boolean
 }) {
-  const { meta } = useApp()
+  const champions = useChampions()
   const [typed, setTyped] = useState('')
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (autoFocus) input.current?.focus()
   }, [autoFocus])
-  const hits: Champion[] = search(meta.champions, typed).filter((c) => !exclude?.has(c.name)).slice(0, 6)
-  const pick = (c: Champion) => {
+  const found = search(champions, typed).filter((c) => !exclude?.has(c.name))
+  const hits = found.filter((c) => all || c.roles).slice(0, 6)
+  const pick = (c: AnyChampion) => {
     onPick(c.name)
     setTyped('')
     input.current?.focus()
@@ -77,7 +78,9 @@ export function ChampionPicker({ label, exclude, onPick, onClose, autoFocus }: {
               <button type="button" onClick={() => pick(c)}><Magnet name={c.name} size={26} tip="" />{c.name}</button>
             </li>
           ))}
-          {!hits.length && <li className="none">No champion matches “{typed}”.</li>}
+          {!hits.length && (
+            <li className="none">{found.length ? `Nobody has played ${found[0].name} on stage. Add it to a player’s champions first.` : `No champion matches “${typed}”.`}</li>
+          )}
         </ul>
       )}
     </div>
