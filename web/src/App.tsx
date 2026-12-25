@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
-import { useQuery, type Meta, type Role } from './lib/api'
+import { useQuery, type Meta, type Role, type Team } from './lib/api'
 import { day } from './lib/format'
 import { AppContext, follow, reduce, restore, store, useApp, type AppState, type BestOf } from './lib/series'
 import { Draft } from './pages/Draft'
@@ -97,12 +97,7 @@ function Loaded({ meta }: { meta: Meta }) {
         {current === 'proof' && (id === 'meetings' ? <Meetings /> : id ? <Replay key={id} id={id} /> : <Proof />)}
       </main>
       <footer className="frame">
-        <p>
-          {meta.data.demo
-            ? 'Demo: the teams, players and matches are made up, and no real match data is included. '
-            : `${meta.data.games.toLocaleString('en-US')} stage games, ${day(meta.data.from)} to ${day(meta.data.to)}. Match data: official GRID esports data, used under the Sky’s The Limit hackathon license, read locally and never redistributed. `}
-          Champion portraits: Riot Data Dragon.
-        </p>
+        <p><Credit data={meta.data} /> Champion portraits: Riot Data Dragon.</p>
         <p>
           Fearless isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or
           managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
@@ -112,6 +107,22 @@ function Loaded({ meta }: { meta: Meta }) {
       {pasting && <PasteDialog {...pasting} onClose={() => setPasting(null)} />}
       <Tip />
     </AppContext>
+  )
+}
+
+/** Where the matches come from, and up to which day. Leaguepedia's license asks for the source, the license and a word on changes. */
+function Credit({ data }: { data: Meta['data'] }) {
+  if (data.demo) return 'Demo: the teams, players and matches are made up, and no real match data is included.'
+  const games = `${data.games.toLocaleString('en-US')} pro games, ${day(data.from)} to ${day(data.to)}`
+  if (data.source === 'grid') {
+    return `${games}. Match data: official GRID esports data, used under the Sky’s The Limit hackathon license, read locally and never redistributed.`
+  }
+  return (
+    <>
+      {games}, from <a href="https://lol.fandom.com" target="_blank" rel="noreferrer">Leaguepedia</a>, shared
+      under <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a>. We picked out what the app needs and
+      left out players’ real names.
+    </>
   )
 }
 
@@ -133,18 +144,16 @@ function Matchup() {
 
 function TeamSelect({ label, value, onChange }: { label: string; value: string; onChange: (id: string) => void }) {
   const { meta } = useApp()
-  const teams = [...meta.teams].sort((a, b) => a.name.localeCompare(b.name))
-  const current = teams.filter((t) => t.roster)
-  const rest = teams.filter((t) => !t.roster)
-  const options = (some: typeof rest) => some.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)
+  // The new line-ups first, then everybody else as they last played, league by league.
+  const group = (t: Team) => (t.roster ? `${t.roster.season} line-ups` : `${t.league}, as they last played`)
+  const teams = [...meta.teams].sort((a, b) => Number(!a.roster) - Number(!b.roster) || group(a).localeCompare(group(b)) || a.name.localeCompare(b.name))
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      {current.length ? (
-        <>
-          <optgroup label={`${current[0].roster!.season} line-ups`}>{options(current)}</optgroup>
-          <optgroup label="Last line-up in the data">{options(rest)}</optgroup>
-        </>
-      ) : options(rest)}
+      {[...new Set(teams.map(group))].map((label) => (
+        <optgroup key={label} label={label}>
+          {teams.filter((t) => group(t) === label).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </optgroup>
+      ))}
     </select>
   )
 }
