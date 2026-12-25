@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { PlanData } from '../lib/api'
+import { useLeftOut } from '../lib/champions'
 import { useApp } from '../lib/series'
 import { openFile, pack, planText, samePlan, toSend } from '../lib/share'
 
 /** Everything that takes the plan out of the app, or brings one in: print, and a menu with a link, text for a chat and a file. */
 export function Files({ plan }: { plan: PlanData }) {
   const { meta, series, edits, us, them, dispatch } = useApp()
+  const leftOut = useLeftOut()
   const input = useRef<HTMLInputElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -75,7 +77,7 @@ export function Files({ plan }: { plan: PlanData }) {
         {open && !said && (
           <div className="popover">
             <button type="button" onClick={() => void link()}>Copy a link</button>
-            <button type="button" onClick={() => void copy(planText(plan, series), 'Copied. Paste it into a chat.')}>Copy as text</button>
+            <button type="button" onClick={() => void copy(planText(plan, series, edits.disabled, leftOut), 'Copied. Paste it into a chat.')}>Copy as text</button>
             <button type="button" onClick={save}>Save to a file</button>
             <button type="button" onClick={() => { close(); input.current?.click() }}>Open a saved plan</button>
           </div>

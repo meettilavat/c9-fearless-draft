@@ -45,6 +45,7 @@ def answered(model: DraftModel, us: str, them: str, role: str, strength: str = "
     either. The luck is the plan's own, so the figures can stand next to the plan's.
     """
     games, late = planner.games_left(best_of, games_played)
+    wants, gone = wants or {}, gone or set()
     model.view(us)  # build both views before the threads share them
     known = [ROLES[r] for r in np.flatnonzero(model.view(them).known)]
 
@@ -57,9 +58,9 @@ def answered(model: DraftModel, us: str, them: str, role: str, strength: str = "
         """How much of these games one of them is off comfort, per simulated series."""
         return off_comfort(model, them, sim.played[1])[when][..., ROLES.index(x)].mean(0)
 
-    usual = play(wants or {}, {})
-    pools = {x: planner.theirs(model, us, them, x, usual, late, gone or set()) for x in known}
-    plans = {x: planner.one_per_game(pool, games, best_of, strength, wants) for x, pool in pools.items()}
+    usual, whose = play(wants, {}), planner.given(model, us, wants, gone)
+    pools = {x: planner.theirs(model, us, them, x, usual, late, gone) for x in known}
+    plans = {x: planner.one_per_game(pool, games, best_of, strength, wants, whose) for x, pool in pools.items()}
     answer, seen, after = open_with(pools[role], [games[i] for i in late], best_of), games[late[0]], late[1:]
     others = [x for x in known if x != role] if after else []
     turned = [{g: plans[x if g > seen else role][g] for g in games} for x in others]

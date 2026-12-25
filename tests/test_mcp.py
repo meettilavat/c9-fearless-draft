@@ -160,6 +160,21 @@ def test_what_to_practice(ask, foxes, kestrel):
     assert f"Start with {first['learn'][0]['champion']} for {first['player']}" in text and "noise" in text
 
 
+def test_disabled_champions_are_out_for_both_teams(ask, plan):
+    """The server can't see the list a coach keeps in the app, so an agent passes it on."""
+    best = plan["boards"][f"{plan['targets'][0]['role']}:lean"]["take"][1][0][0]  # what we would take from them in game 2
+    text = ask("plan_series", them="kestrel", disabled=[best.lower()])
+    assert best in ask("plan_series", them="kestrel") and f"Neither team can pick or ban {best}." in text and text.count(best) == 1
+    learn = re.search(r"Start with (.+?) for ", ask("what_to_practice", them="kestrel"))[1]
+    text = ask("what_to_practice", them="kestrel", disabled=[learn])
+    assert f"Neither team can pick or ban {learn}." in text and text.count(learn) == 1
+    likely = re.findall(r"^- (.+?) for .*%$", ask("draft_next", them="kestrel", our_side="red"), re.M)
+    left = re.findall(r"^- (.+?) for .*%$", ask("draft_next", them="kestrel", our_side="red", disabled=likely[:2]), re.M)
+    assert likely[2:] == left[:4] and not {*likely[:2]} & {*left}
+    assert f"{best} is in the draft, so it can't be disabled" in ask(
+        "draft_next", refused=True, them="kestrel", so_far=[best], disabled=[best])
+
+
 def test_past_meetings_of_two_teams(ask, foxes, kestrel):
     seen, text = api.past_meetings(foxes, kestrel), ask("past_meetings", them="kestrel")
     assert text.count("- 20") == len(seen["meetings"]) and f"in {seen['season']}" in text

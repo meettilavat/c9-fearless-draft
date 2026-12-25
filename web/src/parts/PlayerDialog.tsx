@@ -3,6 +3,7 @@ import { useQuery, type Level, type Role } from '../lib/api'
 import { plural } from '../lib/format'
 import { search } from '../lib/search'
 import { lineupOf, useApp } from '../lib/series'
+import { either } from '../lib/share'
 import { ChampionPicker, Choice } from './controls'
 import { Magnet } from './Magnet'
 
@@ -12,7 +13,7 @@ const LEVELS: [Level, string][] = [['main', 'Main'], ['ready', 'Ready'], ['off',
 
 /** Change who plays a role, and what they can play. The match data can't know about scrims, a coach does. */
 export function PlayerDialog({ team: teamId, role, onClose }: { team: string; role: Role; onClose: () => void }) {
-  const { meta, edits, dispatch, pastePools } = useApp()
+  const { meta, series, edits, dispatch, pastePools } = useApp()
   const dialog = useRef<HTMLDialogElement>(null)
   const team = meta.teams.find((t) => t.id === teamId)!
   const player = lineupOf(meta, edits, team)[role]
@@ -28,6 +29,7 @@ export function PlayerDialog({ team: teamId, role, onClose }: { team: string; ro
   const rows = [...added.map((champion) => ({ champion, games: 0 })), ...fromStage]
   const comfort = rows.filter(({ champion, games }) => (levels[champion] ? levels[champion] !== 'off' : games >= meta.comfort_games)).length
   const people = search(meta.players, name).slice(0, 5)
+  const nobodys = added.filter((c) => levels[c] !== 'off' && !meta.champions.find((x) => x.name === c)?.games) // not on stage, by anyone
   const replace = (id: string) => {
     dispatch({ type: 'lineup', team: teamId, role, player: id === team.lineup[role]?.id ? null : id })
     setName('')
@@ -64,13 +66,19 @@ export function PlayerDialog({ team: teamId, role, onClose }: { team: string; ro
               {swapped && `The ${plural(stage!.stage_games, 'stage game')} in the data ${stage!.stage_games === 1 ? 'was' : 'were'} at ${stage!.usual}, so nothing counts at ${role} until you add it. `}
               Champions with {meta.comfort_games} or more stage games count as comfort champions, and so does anything you mark as main or ready.
             </p>
-            <ChampionPicker label="Add a champion" exclude={new Set(Object.keys(levels))} onPick={(champion) => dispatch({ type: 'pool', player: player.id, champion, level: 'ready' })} />
+            <ChampionPicker all label="Add a champion" exclude={new Set(Object.keys(levels))} onPick={(champion) => dispatch({ type: 'pool', player: player.id, champion, level: 'ready' })} />
             <button type="button" className="plain" onClick={() => { dialog.current?.close(); pastePools({ team: teamId, role }) }}>Paste a list or a spreadsheet</button>
+            {nobodys.length > 0 && (
+              <p className="hint">
+                Nobody has played {either(nobodys)} on stage in the data. The plan takes your word that {nobodys.length > 1 ? 'they’re comfort champions' : 'it’s a comfort champion'}, but
+                simulated drafts rarely go for {nobodys.length > 1 ? 'them' : 'it'}{teamId === series.us && `, so put ${nobodys.length > 1 ? 'one' : 'it'} in the plan for the game you want it in`}.
+              </p>
+            )}
             <ul className="levels">
               {rows.map(({ champion, games }) => (
                 <li key={champion} data-off={levels[champion] === 'off' || undefined}>
-                  <Magnet name={champion} size={32} tip="" />
-                  <span><b>{champion}</b><small>{games ? plural(games, 'stage game') : 'Added by you'}</small></span>
+                  <Magnet name={champion} size={32} tip="" gone={edits.disabled?.includes(champion)} />
+                  <span><b>{champion}</b><small>{games ? plural(games, 'stage game') : 'Added by you'}{edits.disabled?.includes(champion) && ', disabled'}</small></span>
                   <Choice<Level | null> label={`${champion} for ${player.name}`} hideLabel value={levels[champion] ?? null}
                     options={games ? [[null, 'From data'], ...LEVELS] : LEVELS} onChange={(level) => dispatch({ type: 'pool', player: player.id, champion, level })} />
                   {!games && <button type="button" className="plain" aria-label={`Remove ${champion}`} onClick={() => dispatch({ type: 'pool', player: player.id, champion, level: null })}>Remove</button>}

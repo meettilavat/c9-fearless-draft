@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ROLES, useQuery, type Advice, type Champion, type DraftAdvice, type PlanData, type PoolRow, type Role, type Side } from '../lib/api'
+import { ROLES, useQuery, type Advice, type DraftAdvice, type PlanData, type PoolRow, type Role, type Side } from '../lib/api'
+import { useChampions } from '../lib/champions'
 import { pct, plural, roleName } from '../lib/format'
-import { useNewChampions } from '../lib/portraits'
 import { search } from '../lib/search'
 import { aimOf, bansBefore, isDone, lockedBefore, planRequest, playedGames, stepsOf, useApp } from '../lib/series'
 import { Choice, Fresh, Stroke } from '../parts/controls'
+import { DisabledHere } from '../parts/Disabled'
 import { Lanes } from '../parts/Lanes'
 import { Magnet } from '../parts/Magnet'
 
@@ -19,7 +20,7 @@ export function Draft() {
   const at = fixing ?? game.steps.length
   const turn = at < 20 ? steps[at] : null
   const locked = useMemo(() => lockedBefore(meta, series, n), [meta, series, n])
-  const gone = useMemo(() => new Set([...locked, ...game.steps.filter((c, i) => c && i !== fixing)]), [locked, game, fixing])
+  const gone = useMemo(() => new Set([...locked, ...(edits.disabled ?? []), ...game.steps.filter((c, i) => c && i !== fixing)]), [locked, edits, game, fixing])
 
   const planned = turn?.who === 'us' ? (series.wants[n]?.[turn.action] ?? []).filter((c) => !gone.has(c)) : []
   const query = useQuery<DraftAdvice>('/api/draft', {
@@ -177,15 +178,13 @@ function Bench({ who, name, side, rows, roles }: { who: 'us' | 'them'; name: str
 
 /** Every champion, on the ledge under the board. Type three letters and press Enter. */
 function Tray({ gone, locked, label, onPlace, at }: { gone: Set<string>; locked: number; label: string; onPlace: (champion: string) => void; at: number }) {
-  const { meta } = useApp()
-  const unseen = useNewChampions(meta.champions)
+  const all = useChampions()
   const [typed, setTyped] = useState('')
   const [role, setRole] = useState<Role | null>(null)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (matchMedia('(pointer: fine)').matches) input.current?.focus({ preventScroll: true })
   }, [at])
-  const all: { name: string; roles?: Champion['roles'] }[] = useMemo(() => [...meta.champions, ...unseen].sort((a, b) => a.name.localeCompare(b.name)), [meta, unseen])
   const shown = typed ? search(all, typed) : role ? all.filter((c) => (c.roles?.[role] ?? 0) >= 0.15) : all
   const first = shown.find((c) => !gone.has(c.name))
   const place = (name: string) => {
@@ -203,6 +202,7 @@ function Tray({ gone, locked, label, onPlace, at }: { gone: Set<string>; locked:
           onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && typed && first && place(first.name)} />
         <Choice<Role | null> label="Role" hideLabel value={role} options={[[null, 'All roles'], ...ROLES.map((r): [Role, string] => [r, roleName[r]])]} onChange={filter} />
         {locked > 0 && <small>{locked} champions are gone from earlier games.</small>}
+        <DisabledHere />
       </div>
       <ul>
         {shown.map((c) => (

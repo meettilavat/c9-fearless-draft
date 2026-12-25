@@ -126,6 +126,19 @@ def test_the_answer_is_the_plan_played_against_theirs(model, plan, strength):
     assert [after["normal"], after["off"]] == pytest.approx([off(x, after["role"], slice(3, 5)) for x in (usual, turned)], abs=0.001)
 
 
+def test_without_an_answer_it_is_the_plan_on_the_page(model, plan, monkeypatch):
+    """Whatever the coach has told us: one of our players is on something else in game 3, and some champions are gone."""
+    monkeypatch.setattr(planner, "RUNS", 400)
+    monkeypatch.setattr(counter, "open_with", lambda *_: {})
+    order = plan["targets"][0]["order"]
+    listed, player = {c["champion"] for c in order}, order[0]["player"]
+    own = next(c["champion"] for p in model.pools(US, set()) if p["player"] == player for c in p["champions"] if c["champion"] not in listed)
+    told = {"games_played": 1, "gone": {order[0]["champion"]}, "wants": {2: {"pick": [own], "ban": [order[1]["champion"]]}}, "first": "them"}
+    for target in planner.plan(model, US, THEM, **told)["targets"]:
+        for strength in planner.STRENGTH:
+            assert counter.answered(model, US, THEM, target["role"], strength, **told)["answered"] == pytest.approx(target[strength], abs=0.0011)
+
+
 def test_the_answer_undoes_the_plan_and_somebody_else_is_open(model, plan, monkeypatch):
     monkeypatch.setattr(planner, "RUNS", 600)
     for target in plan["targets"]:

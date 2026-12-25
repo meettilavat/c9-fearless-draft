@@ -31,7 +31,10 @@ function busy(): Plan {
   const pool = (from: number, n: number) => Object.fromEntries(CHAMPIONS.slice(from, from + n).map((c, i) => [c, (['main', 'ready', 'off'] as const)[i % 3]]))
   return {
     series,
-    edits: { lineups: { t0: { top: 'new:Rookie Guy' }, t3: { mid: 'p7' } }, pools: { 'new:Rookie Guy': pool(5, 12), p1: pool(30, 9), p7: pool(50, 14), p18: pool(80, 6) } },
+    edits: {
+      lineups: { t0: { top: 'new:Rookie Guy' }, t3: { mid: 'p7' } }, pools: { 'new:Rookie Guy': pool(5, 12), p1: pool(30, 9), p7: pool(50, 14), p18: pool(80, 6) },
+      disabled: ['Teemo', 'Yone'],
+    },
   }
 }
 const saved = (plan: Plan = { series: newSeries('t0', 't3'), edits: { lineups: {}, pools: {} } }): Saved => ({ version: 2, shelf: {}, ...plan })
@@ -73,6 +76,21 @@ test('a draft can have a champion that is newer than the match data', async () =
   }
 })
 
+test('plans from before there was a list of disabled champions still open, and are sent as they were', async () => {
+  const { disabled: _, ...edits } = busy().edits, old = { ...busy(), edits }
+  assert.deepEqual(Object.keys(toSend(old, meta).edits), ['lineups', 'pools'])
+  assert.deepEqual(await openLink(await pack({ version: 2, ...old }), meta), old)
+  const link = '1eJzF0DEOwjAUA9C7eP4DArHkAKwMjKhDq5oSKU2q_B8Yqty9SlkY2dgs68mDV7yY1acIdxQos6fCrSgKBztAYE_OLZ8gGKh2fcCdBVM_N3lv9OZHwmEIhRAUvfisBhdLCAI1Lg12Vb5s5vgr_dNsJ7A-T7RmqQbBu4_W3qlVwNHvGcFHlmWvBUtK4SPqBpc4c28' // made back then
+  assert.deepEqual(await openLink(link, meta), { series: newSeries('t0', 't3'), edits: { lineups: {}, pools: {} } })
+})
+
+test('a list of disabled champions is checked like everything else', () => {
+  const read = (disabled: unknown) => readPlan({ version: 2, ...busy(), edits: { ...busy().edits, disabled } }, meta).edits.disabled
+  assert.deepEqual(read(['Yone', 'Akshan']), ['Akshan', 'Yone']) // always in order, so the same list is the same plan
+  assert.equal(read([]), undefined)
+  for (const bad of [['yone'], ['Yone', 'Yone'], ['Yone', ''], ['<b>Yone</b>'], 'Yone', { Yone: true }, CHAMPIONS.slice(0, 41)]) assert.throws(() => read(bad))
+})
+
 test('names in any alphabet survive', async () => {
   const plan = busy()
   plan.edits = { lineups: { t0: { mid: 'new:베이비 Ø' } }, pools: { 'new:베이비 Ø': { "Kai'Sa": 'main' } } }
@@ -97,7 +115,7 @@ test('a link that was cut off anywhere is refused', async () => {
 
 test('a link with any letter changed is refused', async () => {
   const code = await pack(toSend(busy(), meta))
-  for (let n = 0; n < code.length; n += 11) {
+  for (let n = 0; n < code.length - 1; n += 11) { // the last letter can have bits to spare, which mean nothing
     const other = code[n] === 'A' ? 'B' : 'A'
     await assert.rejects(openLink(code.slice(0, n) + other + code.slice(n + 1), meta), DAMAGED, `letter ${n}`)
   }
@@ -252,6 +270,27 @@ test('for the same matchup it says that the own plan is replaced, but an empty o
   assert.deepEqual([kept.series, kept.shelf], [own.series, { 't0 t1': other.series }])
 })
 
+test('a champion is disabled once and allowed again, and leaves no trace', () => {
+  const twice = ['Yone', 'Akshan', 'Yone'].map((champion) => ({ type: 'disable', champion }) as const)
+  const [one, two, less] = twice.map((_, i) => twice.slice(0, i + 1).reduce(reduce, saved()))
+  assert.deepEqual([one, two, less].map((s) => s.edits.disabled), [['Yone'], ['Akshan', 'Yone'], ['Akshan']])
+  assert.deepEqual(planRequest(meta, two.series, two.edits).edits.disabled, ['Akshan', 'Yone']) // and with that, everything the app asks for
+  const none = reduce(less, { type: 'disable', champion: 'Akshan' })
+  assert.equal(JSON.stringify(none), JSON.stringify(saved())) // the demo in the browser looks its prepared answers up by the request
+})
+
+test('a list of disabled champions is work, and keeping a plan loses neither list', () => {
+  const own = reduce(saved(), { type: 'disable', champion: 'Yuumi' })
+  const asked = reduce(own, { type: 'offer', plan: busy() })
+  assert.deepEqual(asked.offer, busy())
+  const open = reduce(asked, { type: 'answer', open: true })
+  assert.deepEqual(open.edits.disabled, busy().edits.disabled)
+  assert.deepEqual(reduce(open, { type: 'mine', keep: false }).edits, own.edits)
+  assert.deepEqual(reduce(open, { type: 'mine', keep: true }).edits.disabled, ['Teemo', 'Yone', 'Yuumi'])
+  const neither = reduce(reduce(reduce({ ...own, edits: { lineups: {}, pools: { p1: { Vi: 'off' } } } }, { type: 'offer', plan: { ...busy(), edits: { lineups: {}, pools: {} } } }), { type: 'answer', open: true }), { type: 'mine', keep: true })
+  assert.ok(!('disabled' in neither.edits))
+})
+
 test('two tabs show the same, so neither writes over the other’s work', () => {
   const disk = new Map<string, string>(), tab = new EventTarget(), told: Saved[] = []
   Object.defineProperty(globalThis, 'window', { value: tab, configurable: true })
@@ -298,8 +337,8 @@ test('the plan as text says what the sheet shows', () => {
     teams: [{ id: 't0', name: 'Copper Foxes', players: [] }, { id: 't3', name: 'Lantern Row', players: [{ role: 'mid', player: 'Goblet' }] }],
     targets: [{ role: 'mid', order, normal: 0.3, lean: 0.452, commit: 0.6, cost: { lean: null, commit: null } }],
     boards: {
-      none: { take: [[], []], ban: [[['Vi', 0.3]], [['Vi', 0.4]]] },
-      'mid:lean': { take: [[['Syndra', 1]], [['Azir', 0.8]]], ban: [[['Vi', 0.3], ['Rell', 0.2]], [['Viktor', 0.5], ['Vi', 0.2]]] },
+      none: { take: [[], []], next: [], ban: [[['Vi', 0.3]], [['Vi', 0.4]]] },
+      'mid:lean': { take: [[['Syndra', 1]], [['Azir', 0.8]]], next: ['Viktor', 'Orianna'], ban: [[['Vi', 0.3], ['Rell', 0.2]], [['Viktor', 0.5], ['Vi', 0.2]]] },
     },
   } as unknown as PlanData
   const series = { ...newSeries('t0', 't3', 3), wants: { 2: { pick: ['Ahri'], ban: [] }, 3: { pick: ['Azir'], ban: ['Zac'] } } }
@@ -310,8 +349,12 @@ test('the plan as text says what the sheet shows', () => {
     'Game 3: take Azir, ban Zac, Viktor and Vi.',
     'If a pick is gone, take the next, and after the last Viktor and Orianna.',
   ].join('\n'))
-  const last = { ...plan, games: [3], boards: { ...plan.boards, 'mid:lean': { ...plan.boards['mid:lean'], take: [[['Azir', 0.8]]], ban: [[['Vi', 0.2]]] } } } as PlanData
+  const last = { ...plan, games: [3], boards: { ...plan.boards, 'mid:lean': { ...plan.boards['mid:lean'], take: [[['Azir', 0.8]]], next: ['Syndra', 'Viktor', 'Orianna'], ban: [[['Vi', 0.2]]] } } } as PlanData
   assert.match(planText(last, series), /\nGame 3: take Azir, ban Zac and Vi\.\nIf Azir is gone, take Syndra, Viktor or Orianna\.$/)
-  assert.match(planText({ ...last, targets: [{ ...last.targets[0], order: [order[1]] }] } as PlanData, series), /ban Zac and Vi\.$/) // nothing else to take
+  assert.match(planText({ ...last, boards: { 'mid:lean': { ...last.boards['mid:lean'], next: [] } } } as PlanData, series), /ban Zac and Vi\.$/) // nothing else to take
   assert.match(planText(plan, { ...series, target: null }), /Draft normally/)
+  const without = planText(plan, series, ['Ahri', 'Teemo']).split('\n') // Ahri is in the coach's plan, but nobody can take it now
+  assert.equal(without[2], 'Game 2: take Syndra, ban Vi and Rell.')
+  assert.equal(without.at(-1), 'Disabled: neither team can pick or ban Ahri or Teemo.')
+  assert.match(planText(plan, series, [], (c) => c === 'Zac'), /\nGame 3: take Azir, ban Viktor and Vi\.\n[^\n]*$/) // a champion no player has any more
 })
