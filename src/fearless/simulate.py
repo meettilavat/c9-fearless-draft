@@ -43,10 +43,11 @@ class Lean:
     """How our drafting should change, per game of the series: arrays of (games, champions)."""
     pick: np.ndarray  # log-odds added to each champion
     ban: np.ndarray
-    # Champions in the plan. 1 and 2: take them, those with a 1 first. 3 and up: a list in order, of which we take the first
-    # that is still free, and only as long as we have no champion with a 2 or more in this game. 0: not in the plan.
+    # Champions in the plan. 1 and 2: we want them, those with a 1 first. 3 and up: a list, of which we want the first ones
+    # still free, until we have as many champions with a 2 or more as we want in that game. 0: not in the plan.
     plan_pick: np.ndarray | None = None
     plan_ban: np.ndarray | None = None
+    most: np.ndarray | None = None  # (games, 2) how many that is among our picks and our bans. None: one of each
 
 
 @dataclass
@@ -171,7 +172,7 @@ class _Series:
                 if remembers:
                     weight *= memory[t, a]
                 if t == 0 and self.lean:
-                    self._insist(weight, action, g, AFTER[made["pick"][0]][place[0]], picks[0, g, :, :made["pick"][0]])
+                    self._insist(weight, action, g, AFTER[made["pick"][0]][place[0]], (picks if action == "pick" else bans)[0, g, :, :k])
                 weight *= luck[g, step]
                 choice = weight.view(np.int32).argmax(1)  # the same order when read as whole numbers, and faster
                 if g == 0 and step < len(self.drafted):
@@ -194,14 +195,18 @@ class _Series:
         return Runs(np.stack([_seat(self.fit[t], picks[t]) for t in (0, 1)]), bans, locked, leads)
 
     def _insist(self, weight: np.ndarray, action: str, game: int, open_: np.ndarray, ours: np.ndarray) -> None:
-        """Put planned champions ahead of everything else together, however unpopular they are. `ours`: (runs, k) our picks."""
+        """Put planned champions ahead of everything else together, however unpopular they are.
+
+        `ours` is what we have picked or banned in this game so far: (runs, k).
+        """
         plan = getattr(self.lean, f"plan_{action}")
         champions = np.flatnonzero(plan[game]) if plan is not None else []
         if len(champions):
             now = weight[:, champions]
             can = now > 0 if action == "ban" else (now > 0) & self.fits[open_][:, champions]
             place = plan[game].astype(int)
-            can &= (place[champions] < 3) | ~(place[ours] > 1).any(1, keepdims=True)
+            most = 1 if self.lean.most is None else self.lean.most[game, ACTIONS.index(action)]
+            can &= (place[champions] < 3) | ((place[ours] > 1).sum(1, keepdims=True) < most)
             turn = np.where(can, place[champions], self.n + 3)
             can &= turn == turn.min(1, keepdims=True)
             weight[:, champions] = np.where(can, np.maximum(now, weight.sum(1, keepdims=True) * np.exp(INSIST)), now)

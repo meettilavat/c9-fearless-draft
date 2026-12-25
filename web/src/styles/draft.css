@@ -17,9 +17,12 @@
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block: 2px 4px; }
 .drafting .options button, .options .base { grid-template-columns: 42px minmax(0, 1fr) 34%; min-height: 57px; }
 .drafting .options button > span:nth-child(2):last-child { grid-column: 2 / -1; }
-.drafting .options li:not(:first-child) .stroke::before { background: var(--frame); }
+.drafting .options li:not(:first-child) em, .drafting .options li:not(:first-child) .stroke::before { background: var(--frame); }
+.drafting .options li { transition: opacity .15s .12s; }
+.drafting .options li[inert] { opacity: .45; }
 .options .same { font-size: 16px; color: var(--ink-2); }
-.options .ahead { display: grid; align-content: center; height: calc(var(--rows) * 58px); padding-left: 62px; color: var(--ink-2); }
+.options .wait { animation: late .2s .5s both; } /* a quick answer needs no word in between */
+@keyframes late { from { opacity: 0; } }
 .options .base { display: grid; align-items: center; gap: 14px; min-height: 46px; padding: 4px 6px; color: var(--ink-2); }
 .options .base span:first-child { grid-column: 2; }
 .else { display: flex; flex-wrap: wrap; gap: 8px 26px; }
@@ -40,12 +43,15 @@
 .ran-out em { font-style: normal; background: var(--frame); box-shadow: 0 0 0 3px var(--frame); }
 .ran-out [data-target] em, .ran-out [data-target] th b { background: var(--mark); box-shadow: 0 0 0 3px var(--mark); }
 
+@media (hover: none) { .drafting .options button:hover { background: none; } } /* a tap leaves the pointer where it was */
 @media (max-width: 1080px) {
   .drafting { grid-template-areas: 'turn turn' 'left right'; }
   .drafting > .turn { min-height: 0; }
 }
 @media (max-width: 640px) {
   .drafting { grid-template-areas: 'turn' 'left' 'right'; }
+  .drafting .options button, .options .base { grid-template-columns: 42px minmax(0, 1fr) 96px; gap: 10px; }
+  .drafting .options small span { white-space: normal; }
   .ran-out th, .ran-out td { padding: 8px 2px; }
   .ran-out thead span, .ran-out td > span:last-child > span, .ran-out em span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ran-out td > .magnet-item { float: none; margin: 0; }

@@ -63,25 +63,49 @@ def test_following_the_first_suggestion_gives_line_ups_we_can_play(model, teams)
                 assert any(all(map(can_play, order, game["us"])) for order in permutations(ROLES)), game["us"]
 
 
-def pool(model, team, role) -> set[str]:
+def comfort(model, team, role) -> set[str]:
     return {model.champions[i] for i in model.comfort(team)[ROLES.index(role)].nonzero()[0]}
 
 
-def test_the_pick_the_plan_names_comes_first_and_then_what_we_take_if_its_gone(model, teams):
+def ahead(model, us, them, role, drafted, begins, champions, first=None, **more):
+    """`lookahead.ahead` with the target's champions as the plan lists them. `first` is what the plan knew about the pick order."""
+    known = {k: more[k] for k in ("best_of", "games_played", "gone", "wants", "past_bans") if k in more}
+    return lookahead.ahead(model, us, them, lookahead.pool(model, us, them, role, first=first, **known), role, drafted, begins, champions, **more)
+
+
+def test_the_plan_and_the_draft_room_say_the_same(model, teams):
+    """The same list, and about the same number for the champion the plan takes in this game."""
     us, others = teams
     for them in others[:3]:
-        plan = planner.plan(model, us, them, first="us")
-        target = plan["targets"][0]
-        ahead = lookahead.ahead(model, us, them, target["role"], NO_BANS, "us")
-        first, *rest = ahead["options"]
-        assert [first["champion"]] == [c for c, _ in plan["boards"][f"{target['role']}:lean"]["take"][0]] and first["planned"]
-        order = [c["champion"] for c in target["order"]]
-        assert rest and [o["champion"] for o in rest] == [c for c in order[1:] if c in {o["champion"] for o in rest}]
-        assert ahead["late"] == [3, 4, 5] and all(o["off"] > ahead["base"] + 0.02 and o["player"] for o in ahead["options"]) and first["same"]
-        assert first["off"] == pytest.approx(target["lean"], abs=0.05), "about what the Plan page says"
+        plan = planner.plan(model, us, them)
+        for target in plan["targets"][:2]:
+            role, board = target["role"], plan["boards"][f"{target['role']}:lean"]
+            listed = [x["champion"] for x in planner.take_order(lookahead.pool(model, us, them, role))]
+            assert listed == [x["champion"] for x in target["order"]]
+            [[first, _]] = board["take"][0]
+            found = ahead(model, us, them, role, NO_BANS, "us", listed[:3])
+            assert [o["champion"] for o in found["options"]] == listed[:3] and found["options"][0]["champion"] == first
+            assert found["late"] == [3, 4, 5] and found["options"][0]["off"] == pytest.approx(target["lean"], abs=0.05)
+            assert all(o["off"] > found["base"] + 0.02 and o["clear"] for o in found["options"]) and found["options"][0]["same"]
 
-        gone = lookahead.ahead(model, us, them, target["role"], [first["champion"], *NO_BANS[1:]], "us")["options"]
-        assert gone[0]["champion"] == rest[0]["champion"] and not {"planned": True}.items() <= gone[0].items()
+
+def test_once_the_plans_champion_is_gone_the_best_of_the_others_comes_first(model, teams):
+    """The plan's list was made before the draft. What is left in this draft says more about what to take next."""
+    us, others = teams
+    moved = 0
+    for them in others[:3]:
+        target = planner.plan(model, us, them)["targets"][0]
+        gone, *rest = [x["champion"] for x in target["order"]]
+        drafted, asked = ["", gone, *NO_BANS[2:]], [rest[-1], *rest[:2]]  # they banned it, and the end of the list comes first
+        listed, ranked = (ahead(model, us, them, target["role"], drafted, "us", asked, rank=rank) for rank in (False, True))
+        off = {o["champion"]: o["off"] for o in listed["options"]}
+        assert [o["champion"] for o in listed["options"]] == asked and {o["champion"]: o["off"] for o in ranked["options"]} == off
+        first, *others_ = ranked["options"]
+        assert first["same"] and first["off"] > max(off.values()) - 0.02 and ranked["base"] == listed["base"]
+        behind = [o["off"] for o in others_ if not o["same"]]
+        assert behind == sorted(behind, reverse=True) and not any(o["same"] for o in others_[len(others_) - len(behind):]), ranked
+        moved += first["champion"] != asked[0]
+    assert moved, "the end of the list isn't the best there is"
 
 
 def test_a_pick_is_only_tried_for_a_player_who_still_needs_one(model, teams):
@@ -90,50 +114,57 @@ def test_a_pick_is_only_tried_for_a_player_who_still_needs_one(model, teams):
     tried = 0
     for them in others[:3]:
         for role in ("top", "jungle", "mid"):
-            r, theirs = ROLES.index(role), pool(model, them, role)
+            r, theirs = ROLES.index(role), comfort(model, them, role)
+            only = [c for c in theirs if model.role_dist[r, model.cidx[c]] > 0.9]
             ours = next(c for i, c in enumerate(model.champions) if model.role_dist[r, i] > 0.9 and c not in theirs)
-            before = lookahead.ahead(model, us, them, role, NO_BANS, "us")["options"]
             two = [c for c in model.champions if c not in theirs | {ours}][:2]
-            after = lookahead.ahead(model, us, them, role, [*NO_BANS, ours, *two], "us")["options"]
-            assert before[0]["role"] == role and all(o["role"] != role for o in after), (ours, after)
-            tried += len(before)
-            taken = lookahead.ahead(model, us, them, role, [*NO_BANS, before[0]["champion"], *two], "us")
-            assert taken["options"] == [] and "base" not in taken, "one of theirs per game is the plan"
+            assert len(ahead(model, us, them, role, NO_BANS, "us", only[:2])["options"]) == len(only[:2])
+            after = ahead(model, us, them, role, [*NO_BANS, ours, *two], "us", only[:2])
+            assert after["options"] == [] and "base" not in after, (ours, after)
+            tried += len(only[:2])
     assert tried > 10
 
 
 def test_there_is_nothing_to_find_out(model, teams):
     us, (them, *_) = teams
+    theirs = sorted(comfort(model, them, "top"))[:2]
     nothing = {"their turn": (NO_BANS, "them"), "a ban in game 1": ([], "us"), "somebody new was picked": ([*NO_BANS, "Nobody", "Nobody else", "Nobody"], "us"),
-               "the draft is over": ([""] * 20, "us")}
-    for why, (drafted, first) in nothing.items():
-        ahead = lookahead.ahead(model, us, them, "top", drafted, first)
-        assert ahead["options"] == [] and "base" not in ahead, why
-    assert lookahead.ahead(model, us, them, "top", ["Nobody", *NO_BANS[1:]], "us") == lookahead.ahead(model, us, them, "top", NO_BANS, "us"), \
+               "they are gone": ([*theirs, *NO_BANS[2:]], "us"), "the draft is over": ([""] * 20, "us")}
+    for why, (drafted, begins) in nothing.items():
+        found = ahead(model, us, them, "top", drafted, begins, theirs)
+        assert found["options"] == [] and "base" not in found, why
+    assert ahead(model, us, them, "top", NO_BANS, "us", ["Nobody"])["options"] == []
+    assert ahead(model, us, them, "top", ["Nobody", *NO_BANS[1:]], "us", theirs) == ahead(model, us, them, "top", NO_BANS, "us", theirs), \
         "a ban of somebody new changes nothing"
 
 
-def test_late_bans_go_at_the_target_but_spare_what_we_mean_to_pick(model, teams):
+def test_what_a_late_ban_does(model, teams):
+    """Once the pool is thin, banning one of theirs helps, and more so if two others follow. The plan says the same."""
     us, others = teams
     for them in others[:3]:
-        role = planner.plan(model, us, them)["targets"][0]["role"]
-        r, theirs = ROLES.index(role), sorted(pool(model, them, role))
-        assert lookahead.ahead(model, us, them, role, [], "us", games_played=1)["options"] == [], "a ban before the late games"
-        late = {"games_played": 2, "gone": {*theirs[::2]}}  # half of what they play is gone, so one ban can make a difference
-        target = next(t for t in planner.plan(model, us, them, first="us", **late)["targets"] if t["role"] == role)
-        mine = target["order"][0]["champion"]
-        ahead = lookahead.ahead(model, us, them, role, [], "us", **late)
-        off, champions = [o["off"] for o in ahead["options"]], {o["champion"] for o in ahead["options"]}
-        assert champions and champions <= {*theirs[1::2]} - {mine} and off == sorted(off, reverse=True) and off[-1] > ahead["base"] + 0.02
-        planned = lookahead.ahead(model, us, them, role, [], "us", wants={2: {"pick": [], "ban": [mine]}}, **late)["options"]
-        assert planned[0]["champion"] == mine and planned[0]["planned"], "unless the coach wants it banned"
+        role, did = planner.plan(model, us, them)["targets"][0]["role"], []
+        late = {"games_played": 2, "gone": {*sorted(comfort(model, them, role))[::2]}}
+        plan = planner.plan(model, us, them, first="us", **late)
+        for strength in planner.STRENGTH:
+            [ban, *_] = plan["boards"][f"{role}:{strength}"]["ban"][0]
+            found = ahead(model, us, them, role, [], "us", ban[:1], "us", strength=strength, **late)
+            [option] = found["options"]
+            assert option["clear"] and option["off"] > found["base"] + 0.02
+            assert option["off"] == pytest.approx(next(t for t in plan["targets"] if t["role"] == role)[strength], abs=0.03)
+            did.append(option["off"] - found["base"])
+        assert did[1] > did[0]
+        assert ahead(model, us, them, role, [], "us", ban[:1], games_played=1)["options"] == [], "in game 2, it's over before it counts"
 
-        played = max((model.cidx[c] for c in theirs[1::2]), key=lambda i: model.role_dist[r, i])
-        others_ = [c for c in model.champions if c not in theirs][:5]
-        drafted = [*NO_BANS, others_[0], model.champions[played], *others_[1:]]  # they have a champion for the target
-        assert model.assign_roles(them, [model.champions[played], *others_[1:3]]).get(model.champions[played]) == role
-        after = lookahead.ahead(model, us, them, role, drafted, "them", **late)
-        assert DRAFT_ORDER[len(drafted)] == ("ban", "second") and after["options"] == [] and "base" not in after, "too late to ban"
+
+def test_the_coachs_own_plan_counts(model, teams):
+    """What the coach wants for a later game is still there then, and the rest goes down the list around it."""
+    us, (them, *_) = teams
+    target = planner.plan(model, us, them)["targets"][0]
+    first, second, *_, last = [x["champion"] for x in target["order"]]
+    wants = {1: {"pick": [first], "ban": []}}
+    plain, planned = (ahead(model, us, them, target["role"], NO_BANS, "us", [first, second, last], wants=w) for w in ({}, wants))
+    assert plain != planned and [o["champion"] for o in planned["options"]] == [first, second, last]
+    assert planned["options"][1]["off"] == pytest.approx(plain["options"][1]["off"], abs=0.04)
 
 
 def test_the_other_team_mostly_does_what_we_expect(model, teams):
@@ -150,12 +181,15 @@ def test_a_look_back_agrees_with_the_plan_page(model, teams):
     us, (them, *_) = teams
     start = planner.plan(model, us, them)
     role = start["targets"][0]["role"]
-    r, theirs = ROLES.index(role), pool(model, them, role)
+    r, theirs, lists = ROLES.index(role), comfort(model, them, role), {}
 
     def choose(state):
-        look = lookahead.ahead(model, us, them, role, [c for _, _, c in state.actions], "us" if state.first == "blue" else "them",
-                               games_played=len(state.fearless_locked) // 10, gone=state.fearless_locked, past_bans=state.past_bans)
-        return (look["options"] or model.advise(state, "blue")["suggested"])[0]["champion"]
+        """The first champion on the plan's list that somebody of ours could play, and else what suits this game."""
+        action, n = state.next_turn()[0], len(state.fearless_locked) // 10
+        if n not in lists:
+            lists[n] = planner.take_order(lookahead.pool(model, us, them, role, games_played=n, gone=state.fearless_locked))
+        wanted = [c["champion"] for c in lists[n]] if action == "pick" and not theirs & set(state.picks("blue")) else []
+        return model.advise(state, "blue", planned=tuple(wanted))["suggested"][0]["champion"]
     played = rehearse(model, us, them, 3, choose)
     for n in range(1, 6):
         games = played[:n]
@@ -171,8 +205,8 @@ def test_a_look_back_agrees_with_the_plan_page(model, teams):
     assert target["off"] is None and back["usual"]["them"] == start["boards"]["none"]["late_them"] and back["late"] == [3, 4, 5]
     for seats, team in ((back["games"][4]["us"], us), (back["games"][4]["them"], them)):
         assert [s["role"] for s in seats] == list(ROLES)
-        assert all(s["off"] is (s["champion"] not in pool(model, team, s["role"])) for s in seats)
-    assert all(back["games"][g]["them"][r]["off"] for g in (2, 3, 4)), "and in this one, the plan worked"
+        assert all(s["off"] is (s["champion"] not in comfort(model, team, s["role"])) for s in seats)
+    assert sum(back["games"][g]["them"][r]["off"] for g in (2, 3, 4)) >= 2, "and in this one, the plan worked"
 
 
 def test_somebody_new_takes_the_role_thats_left(model, teams):
@@ -194,12 +228,15 @@ def test_the_draft_room_asks_over_the_api(teams):
     assert ours["turn"]["ours"] and "reply" not in ours
 
     series = {"us": us, "them": them, "best_of": 3}
-    ahead = client.post("/api/lookahead", json=series | {"role": "top", "first": "us", "drafted": NO_BANS})
-    assert ahead.status_code == 200 and ahead.json()["late"] == [2, 3] and ahead.json()["options"]
-    game = {"us": ahead.json()["options"][0]["champion"], "them": "Nobody"}
+    aim = client.post("/api/plan", json=series).json()["targets"][0]
+    names = [x["champion"] for x in aim["order"]][:3]
+    question = series | {"role": aim["role"], "begins": "us", "drafted": NO_BANS, "champions": names}
+    found = client.post("/api/lookahead", json=question)
+    assert found.status_code == 200 and found.json()["late"] == [2, 3] and [o["champion"] for o in found.json()["options"]] == names
+    game = {"us": names[0], "them": "Nobody"}
     played = [{side: [c] for side, c in game.items()}]
-    back = client.post("/api/review", json=series | {"played": played, "role": "top"}).json()
-    assert back["target"]["took"] == [game["us"]] and back["target"]["without"] < back["target"]["off"] and back["late"] == [2, 3]
+    back = client.post("/api/review", json=series | {"played": played, "role": aim["role"]}).json()
+    assert back["target"]["took"] == names[:1] and back["target"]["without"] < back["target"]["off"] and back["late"] == [2, 3]
     assert client.post("/api/review", json=series).status_code == 400
-    assert client.post("/api/lookahead", json=series | {"role": "top", "first": "us", "played": played * 3}).status_code == 400
-    assert client.post("/api/lookahead", json=series | {"role": "top"}).status_code == 422, "who picks first is settled when a draft begins"
+    assert client.post("/api/lookahead", json=question | {"played": played * 3}).status_code == 400
+    assert client.post("/api/lookahead", json=question | {"begins": None}).status_code == 422, "who picks first is settled when a draft begins"

@@ -1,9 +1,10 @@
 """What does our next step in a draft do to the rest of the series, and what did a finished draft do?
 
-The plan takes one of the target's champions in every game, down a list (see planner.py). While the draft is on, `ahead` puts
-a number on that: how often is the target off comfort late in the series if we take this one now, and how often if we take
-none of theirs? What has been drafted so far stays, and the rest of the series is played out for every champion we could
-take, with the same luck. So what differs between them is mostly the champion.
+The plan takes one of the target's champions in every game, down a list, and from game 3 on some of our bans go at them too
+(see planner.py). While the draft is on, `ahead` puts a number on the next step: how often is the target off comfort late in
+the series if we take this champion now, and how often if we take none of theirs in this game? What has been drafted so far
+stays, and the rest of the series is played out as planned for each champion, with the same luck. So what differs between
+them is mostly the champion.
 
 `review` looks back at a finished draft, in the numbers of the Plan page. `reply` is the other team when it drafts by itself.
 """
@@ -17,110 +18,121 @@ from . import planner
 from .config import ROLES
 from .data import DRAFT_ORDER, draft_order
 from .draft import DraftModel, DraftState
+from .planner import Wants
 from .practice import _games, _r, clear
-from .simulate import Runs, off_comfort, simulate
+from .simulate import Lean, Runs, off_comfort, simulate
 
 WORK = 6000    # simulated games behind each figure: 1,200 whole best-of-fives, or the last game 6,000 times
-TRY = 5        # champions we try
 NEVER = -20.0  # log-odds that keep us off a champion
 
-Wants = dict[int, dict[str, list[str]]]  # the coach's own plan: game number, from 0 -> {"pick": [...], "ban": [...]}
+Memory = dict[str, dict[str, float]]  # what both teams banned in the games so far, see ban_memory
 
 
-def ahead(model: DraftModel, us: str, them: str, role: str, drafted: Sequence[str], first: str, strength: str = "lean",
-          best_of: int = 5, games_played: int = 0, gone: set[str] | None = None, wants: Wants | None = None,
-          past_bans: dict[str, dict[str, float]] | None = None) -> dict:
-    """How often is their player in `role` off comfort late if we pick, or ban, one of their champions now?
+def pool(model: DraftModel, us: str, them: str, role: str, best_of: int = 5, games_played: int = 0, gone: set[str] | None = None,
+         wants: Wants | None = None, first: str | None = None, past_bans: Memory | None = None) -> list[dict]:
+    """The target's champions in the order the plan has them, from the very same simulation. See planner.theirs."""
+    games, late = _games(best_of, games_played)
+    lean = planner.make_lean(model, games, wants or {})
+    usual = simulate(model, us, them, len(games), planner.RUNS, seed=11, lean=lean, gone=gone, first=first, past_bans=past_bans)
+    return planner.theirs(model, us, them, role, usual, late, gone or set())
 
-    `base` is the same if we don't: with none of their champions in this game, or without this ban. Picks come in the order of
-    the plan's list, this game's champion first and then what we take if it's gone. Bans come in the order of what they do,
-    without the champion we mean to pick. What makes no difference we can measure is left out, unless it's `planned`. `same`
-    says that the first one isn't clearly better or worse than this one.
 
-    There is nothing to find out, and `options` stays empty, when it isn't our turn, once we have one of theirs in this game,
-    when a champion was picked that the model has never seen, and for bans before the late games. Those are over by the time
-    it counts.
+def ahead(model: DraftModel, us: str, them: str, theirs: list[dict], role: str, drafted: Sequence[str], begins: str, champions: Sequence[str],
+          strength: str = "lean", best_of: int = 5, games_played: int = 0, gone: set[str] | None = None, wants: Wants | None = None,
+          past_bans: Memory | None = None, rank: bool = False) -> dict:
+    """How often is their player in `role` off comfort late if we pick, or ban, one of these champions now?
+
+    `theirs` is that player's `pool`, `drafted` the draft so far, and `begins` says who opened it, "us" or "them". `base` is the
+    comparison: none of their champions from here on in this game, and down the list as planned from the next one. An option is
+    `clear` if it does more than that and more than the noise, and `same` if it isn't clearly better or worse than the first.
+
+    The options keep the order of `champions`, which is the plan's. That order is from before the draft, so once the champion
+    that the plan has for this game is gone, it's worth little. Then `rank` puts the best first, and those that do as well as
+    the best stay in the plan's order.
+
+    There is nothing to find out when it isn't our turn, for a champion that suits none of our players who still need one, for
+    bans before the late games, which are over by the time it counts, and once a champion was picked that the model has never
+    seen. Then `options` is empty and there is no `base`.
     """
     games, late = _games(best_of, games_played)
     r, now, gone, wants, runs = ROLES.index(role), games[0], gone or set(), wants or {}, WORK // len(games)
     out: dict = {"role": role, "strength": strength, "game": now + 1, "late": [games[i] + 1 for i in late], "runs": runs, "options": []}
-    steps, theirs = _steps(model, drafted), [c for c, x in zip(model.champions, model.comfort(them)[r]) if x]
+    steps = _steps(model, drafted)
     action, who = DRAFT_ORDER[len(steps)] if steps is not None and len(steps) < len(DRAFT_ORDER) else ("", "")
-    if not action or not theirs or (who == "first") != (first == "us") or (action == "ban" and 0 not in late):
+    if not action or (who == "first") != (begins == "us") or (action == "ban" and 0 not in late):
         return out
 
-    state, own, so_far = _state(us, them, steps, first, gone, past_bans), wants.get(now, {}), {"gone": gone, "first": first, "past_bans": past_bans}
-    have = any(c in theirs for c in state.picks("blue"))
-    could = model.could_play(us, state.picks("blue"))  # by somebody of ours who still needs a champion
-    knows = could & (model.comfort(us) | ~model.view(us).known[:, None])  # and is comfortable on it, as far as we can tell
-    left = {c: model.cidx[c] for c in theirs if c not in state.unavailable()}
-    ours = {c: i for c, i in left.items() if could[:, i].any() and not have}
-    if not (ours if action == "pick" else left) or (action == "ban" and role in model.assign_roles(them, state.picks("red")).values()):
-        return out  # nothing for us to take, or they have a champion already and a ban can't reach them any more
-
-    order = _order(model, us, them, role, games, best_of, wants, so_far)
-    plan = planner.one_per_game(order, games, wants)[now]
-    listed = [c for c in dict.fromkeys((*own.get("pick", []), *plan["theirs"], *plan["else"])) if c in ours]
-    meant = own.get("ban", []) if action == "ban" else [*own.get("pick", []), *plan["theirs"]]
-    tried = [c for c in left if c not in listed[:1]] if action == "ban" else [c for c in listed if c in meant or knows[:, ours[c]].any()][:TRY]
+    state, own = _state(us, them, steps, begins, gone, past_bans), wants.get(now, {})
+    suits = model.could_play(us, state.picks("blue")).any(0) if action == "pick" else np.ones(len(model.champions), bool)
+    tried = [c for c in dict.fromkeys(champions) if c in model.cidx and c not in state.unavailable() and suits[model.cidx[c]]]
     if not tried:
         return out
+    comfort = np.flatnonzero(model.comfort(them)[r])
+    aimed = {model.champions[i] for i in comfort}
+    others = {kind: [c for c in own.get(kind, []) if c not in aimed] for kind in ("pick", "ban")}  # what else the coach wants now
+    have = [c for c in state.picks("blue") if c in aimed]
 
-    def play(champion: str | None) -> tuple[np.ndarray, Runs]:
-        """How much of the late games the target is off comfort, per simulated series, and the series themselves."""
-        others = {**own, action: [c for c in own.get(action, []) if c not in theirs]}  # what we try are alternatives
-        if action == "pick":  # so we take none of the others in this game. From the next one on it goes down the list
-            rest = planner.one_per_game([x for x in order if x["champion"] != champion], games[1:], wants)
-            lean = planner.make_lean(model, them, games, best_of, role, strength, {**rest, now: others})
-            lean.pick[0, [model.cidx[c] for c in theirs]] = NEVER
-        else:
-            lean = planner.make_lean(model, them, games, best_of, role, strength, planner.one_per_game(order, games, {**wants, now: others}))
-        step = [champion] if champion else [""] if action == "ban" else []
-        sim = simulate(model, us, them, len(games), runs, seed=3, lean=lean, drafted=[*steps, *step], **so_far)
-        return off_comfort(model, them, sim.played[1])[late][..., r].mean(0), sim
+    def play(champion: str | None) -> np.ndarray:
+        """How much of the late games the target is off comfort after this step, per simulated series."""
+        taken = [*have, champion] if champion and action == "pick" else have
+        ours = {**wants, now: {**own, "pick": [*others["pick"], *taken]}} if taken else wants  # as if the coach had planned it
+        plan = planner.one_per_game(theirs, games, best_of, strength, ours)
+        if not champion:
+            none = {"pick": others["pick"], "theirs": [], "else": [], "deny": [x["champion"] for x in theirs] if 0 in late else []}
+            this = {**plan[now], **(none if action == "pick" else {"ban": others["ban"], "deny": []})}
+            plan = {**planner.one_per_game(theirs, games[1:], best_of, strength, wants), now: this}
+        lean = planner.make_lean(model, games, plan) or Lean(*np.zeros((2, len(games), len(model.champions))))
+        if not champion:
+            getattr(lean, action)[0, comfort] = NEVER
+        sim = simulate(model, us, them, len(games), runs, seed=3, lean=lean, gone=gone, first=begins, past_bans=past_bans,
+                       drafted=[*steps, *([champion] if champion else [])])
+        return off_comfort(model, them, sim.played[1])[late][..., r].mean(0)
 
-    base, sim = play(None)
-    if action == "ban":  # the champions they would play most
-        plays = np.bincount(sim.played[1, late][..., r].reshape(-1), minlength=len(model.champions))
-        tried = sorted(tried, key=lambda c: (c not in meant, -plays[model.cidx[c]]))[:TRY]
-    off = {c: rate for c, (rate, _) in zip(tried, planner.side_by_side(play, tried)) if c in meant or clear(rate - base)}
-    show = sorted(off, key=lambda c: (c not in meant, -off[c].mean())) if action == "ban" else list(off)
-    out["options"] = [{**_facts(model, them, role, state, c), "planned": c in meant, "off": _r(off[c]),
-                       "same": not clear(off[c] - off[show[0]]) and not clear(off[show[0]] - off[c])} for c in show]
+    base, *rates = planner.side_by_side(play, [None, *tried])
+    order = list(zip(tried, rates))
+    if rank:
+        best = max(rates, key=np.mean)
+        order.sort(key=lambda option: (best - option[1]).mean() if clear(best - option[1]) else 0)
+    lead = order[0][1]
+    out["options"] = [{"champion": c, "off": _r(rate), "clear": clear(rate - base), "same": not clear(rate - lead) and not clear(lead - rate)}
+                      for c, rate in order]
     return {**out, "base": _r(base)}
 
 
 def review(model: DraftModel, us: str, them: str, drafted: Sequence[Mapping[str, Sequence[str]]], role: str | None = None,
-           strength: str = "lean", best_of: int = 5, wants: Wants | None = None, first: str | None = None,
-           past_bans: dict[str, dict[str, float]] | None = None) -> dict:
+           strength: str = "lean", best_of: int = 5, gone: set[str] | None = None, wants: Wants | None = None, first: str | None = None,
+           past_bans: Memory | None = None) -> dict:
     """What the last of these drafts did to the target. Once every game is drafted: what happens if we draft as usual.
 
-    `drafted` has the picks of every game so far as {"us": [...], "them": [...]}, `past_bans` counts the bans of all of them,
-    and `first` is who picks first in the game after them. `off` is what the Plan page says from here on: how often the target
-    will be off comfort late. `without` is the same if the champions we took from them in this draft were still there.
+    `drafted` has the picks of every game so far as {"us": [...], "them": [...]}. The rest is as the plan for the next game gets
+    it: what is gone by now, the bans of all games so far, and who picks first. `off` is therefore what the Plan page says from
+    here on: how often the target will be off comfort late. `without` is the same if the champions we took from them in this
+    draft were still there.
     """
-    gone = {c for g in drafted for picks in g.values() for c in picks}
+    gone, wants = gone or {c for g in drafted for picks in g.values() for c in picks}, wants or {}
     out: dict = {"games": [{side: _seats(model, team, g[side]) for side, team in (("us", us), ("them", them))} for g in drafted],
                  "late": [g + 1 for g in planner.late_games(best_of)], "target": None, "usual": None}
 
-    def play(games: list[int], aim: str | None = None, **so_far) -> Runs:
-        plan = planner.one_per_game(_order(model, us, them, aim, games, best_of, wants or {}, so_far), games, wants or {}) if aim else {}
-        lean = planner.make_lean(model, them, games, best_of, aim, strength, plan)
-        return simulate(model, us, them, len(games), planner.RUNS, seed=11, lean=lean, **so_far)
+    def play(games: list[int], plan: Wants, **so_far) -> Runs:
+        return simulate(model, us, them, len(games), planner.RUNS, seed=11, lean=planner.make_lean(model, games, plan), **so_far)
 
     if role:
         r = ROLES.index(role)
-        pool = [model.champions[i] for i in np.flatnonzero(model.comfort(them)[r])]
-        took = [c for c in drafted[-1]["us"] if c in pool]
-        out["target"] = {"role": role, "of": len(pool), "left": sum(c not in gone for c in pool), "took": took, "off": None, "without": None}
+        champions = [model.champions[i] for i in np.flatnonzero(model.comfort(them)[r])]
+        took = [c for c in drafted[-1]["us"] if c in champions]
+        out["target"] = {"role": role, "of": len(champions), "left": sum(c not in gone for c in champions), "took": took, "off": None, "without": None}
         if len(drafted) < best_of:
             games, late = _games(best_of, len(drafted))
-            off = [off_comfort(model, them, play(games, role, gone=there, first=first, past_bans=past_bans).played[1])[late][..., r]
-                   for there in ([gone, gone - {*took}] if took else [gone])]
-            out["target"] |= {"off": _rate(off[0]), "without": _rate(off[1]) if took else None,
-                              "clear": bool(took) and clear((off[0] - off[1]).mean(0))}
+
+            def off(there: set[str]) -> np.ndarray:
+                so_far = {"gone": there, "first": first, "past_bans": past_bans}
+                theirs = pool(model, us, them, role, best_of, len(drafted), wants=wants, **so_far)
+                sim = play(games, planner.one_per_game(theirs, games, best_of, strength, wants), **so_far)
+                return off_comfort(model, them, sim.played[1])[late][..., r]
+            now, *before = [off(there) for there in ([gone, gone - {*took}] if took else [gone])]
+            out["target"] |= {"off": _rate(now), "without": _rate(before[0]) if took else None, "clear": bool(took) and clear(now.mean(0) - before[0].mean(0))}
     if len(drafted) == best_of:
-        out["usual"] = _late(model, us, them, play(list(range(best_of))), best_of)
+        out["usual"] = _late(model, us, them, play(list(range(best_of)), wants), best_of)
     return out
 
 
@@ -137,13 +149,6 @@ def reply(model: DraftModel, state: DraftState, seed: int, game: int) -> str:
 
 
 # ---- small helpers -----------------------------------------------------------------------------------
-def _order(model: DraftModel, us: str, them: str, role: str, games: list[int], best_of: int, wants: Wants, so_far: dict) -> list[dict]:
-    """The target's champions that one of ours can play, best to take first: the list of the Plan page."""
-    lean = planner.make_lean(model, them, games, best_of, None, wants=wants)
-    usual = simulate(model, us, them, len(games), planner.RUNS, seed=11, lean=lean, **so_far)
-    return planner.take_order(model, us, them, role, usual, _games(best_of, games[0])[1], so_far["gone"])
-
-
 def _rate(off: np.ndarray) -> float:
     """How often in these (games, series), rounded in the same way as on the Plan page. `_r` puts a half on the other side."""
     return planner._r(off.mean(1).mean(0))
@@ -168,15 +173,6 @@ def _state(us: str, them: str, steps: list[str], first: str, gone: set[str], pas
     """The same draft as the model knows it, with us on blue. Which side it is changes nothing."""
     side = "blue" if first == "us" else "red"
     return DraftState(us, them, [(*turn, c) for turn, c in zip(draft_order(side), steps)], gone, side, past_bans or {})
-
-
-def _facts(model: DraftModel, them: str, role: str, state: DraftState, champion: str) -> dict:
-    """Who of ours would play it, and how often the target has. `can` is None if we don't know what our player plays."""
-    i, view = model.cidx[champion], model.view(state.blue)
-    ours, entry = model.describe(i, "blue", state), model.player_pool.get(model.lineup[them][role], {}).get(champion)
-    r = ROLES.index(ours["role"])
-    return {"champion": champion, "role": ours["role"], "player": ours["player"], "stage_games": ours["player_games"],
-            "can": bool(view.games[r, i]) if view.known[r] else None, "theirs": entry.stage_games if entry else 0}
 
 
 def _seats(model: DraftModel, team: str, picks: Sequence[str]) -> list[dict]:

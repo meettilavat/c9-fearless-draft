@@ -45,10 +45,10 @@ function Loaded({ data, title }: { data: PracticeData; title: string }) {
           <button type="button" className="screen" onClick={() => window.print()}>Print</button>
         </header>
         <p className="hint">
-          Whoever they can hurt most comes first. The bars show how often a player would be off comfort in {gameRange(data.late)} as their target with one more
+          The easiest target comes first. The bars show how often a player would be off comfort in {gameRange(data.late)} as their target with one more
           champion ready, and the black tick is where that player stands now. <span className="paper">Tick a box for every practice game.</span>
         </p>
-        <ul className="learners">{players.map((p) => <Row key={p.role} data={data} player={p} />)}</ul>
+        <ul className="learners">{players.map((p) => <Row key={p.role} data={data} player={p} best={p === first} />)}</ul>
         <Fine data={data} />
       </section>
     </>
@@ -60,7 +60,7 @@ function Answer({ data, who, normal, popular }: { data: PracticeData; who: Expos
   const late = gameRange(data.late)
   const [best, ...others] = who.learn
   const [worst] = data.players
-  const most = data.players.every((p) => p.known) ? `${who.player} is the player they can hurt most. ` : `Of the players whose pools we know, ${who.player} is the one they can hurt most. `
+  const easiest = data.players.every((p) => p.known) ? `${who.player} is the easiest target we have. ` : `Of the players whose pools we know, ${who.player} is the easiest target. `
   const equals = others.filter((c) => points(c.off) - points(best.off) <= 2).map((c) => c.champion)
   return (
     <section className="answer">
@@ -72,7 +72,7 @@ function Answer({ data, who, normal, popular }: { data: PracticeData; who: Expos
           of {pct(who.now)}.
         </p>
         <p>
-          {worst.role === who.role ? most : `They can hurt ${worst.player} more, but no champion we tried changes that. `}
+          {worst.role === who.role ? easiest : `${worst.player} is an easier target, but no champion we tried changes that. `}
           {points(who.normal) > points(normal) && `If they draft normally, it’s ${pct(normal)} instead of ${pct(who.normal)}. `}
           {equals.length > 0 && `${equals.join(' and ')} would help about as much.`}
         </p>
@@ -108,11 +108,11 @@ function Nothing({ data }: { data: PracticeData }) {
   )
 }
 
-function Row({ data, player: p }: { data: PracticeData; player: Learner }) {
+function Row({ data, player: p, best }: { data: PracticeData; player: Learner; best: boolean }) {
   const { us, editPlayer } = useApp()
   const late = gameRange(data.late)
   return (
-    <li>
+    <li data-best={best || undefined}>
       <div>
         <span>{roleName[p.role]}</span>
         <button type="button" className="name" onClick={() => editPlayer(us.id, p.role)} data-tip="Edit what they can play">{p.player ?? 'Nobody yet'}</button>
@@ -183,13 +183,10 @@ function Changes({ player: p }: { player: Learner }) {
 }
 
 function Fine({ data }: { data: PracticeData }) {
-  const { change, players } = data.on_stage
   return (
     <p className="hint">
       Simulated: {data.runs} series for each champion, with both teams drafting the way they have on stage. A difference of a point or two between champions is
-      noise. A champion you add counts like four stage games, and the other side is assumed to know about it. Real matches point the same way: for each champion
-      players had added to their comfort pool, they were off comfort {Math.abs(points(change))} points less often late in a series ({players} players, each
-      compared with themselves a few months earlier). None of this says who wins.
+      noise. A champion you add counts like four stage games, and the other side is assumed to know about it and to plan around it. None of this says who wins.
     </p>
   )
 }

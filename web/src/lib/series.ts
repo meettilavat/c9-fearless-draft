@@ -110,11 +110,16 @@ export function reduce(state: Saved, a: Action): Saved {
         const turned = series.rehearsal !== undefined && (usFirst ?? true) !== (g.usFirst ?? true) // then what they did would be ours
         return { usSide: a.usSide ?? g.usSide, usFirst, steps: turned ? [] : g.steps }
       })
-    case 'place':
-      return withGame(a.game, (g) => ({
+    case 'place': {
+      const next = withGame(a.game, (g) => ({
         usFirst: g.usFirst ?? true,
         steps: a.at < g.steps.length ? g.steps.map((c, i) => (i === a.at ? a.champion : c)) : [...g.steps, a.champion],
       }))
+      // In a rehearsal the other team picks first in the next game, as in the simulator. The plan for it wants to know that now.
+      const { usFirst, steps } = next.series.games[a.game - 1], alternate = series.rehearsal !== undefined && a.at === steps.length - 1 && steps.length === 20
+      const games = next.series.games.map((g, i) => (alternate && i === a.game && g.usFirst === null ? { ...g, usFirst: !usFirst } : g))
+      return alternate ? { ...next, series: { ...next.series, games } } : next
+    }
     case 'undo':
       return withGame(a.game, (g) => ({ steps: g.steps.slice(0, a.to ?? -1) }))
     case 'clear':

@@ -12,7 +12,8 @@ const CHAMPION = /^\p{Lu}[\p{L}\p{N} .'’&-]{0,29}$/u // not only those in the 
 
 /** "Vi, Zac and Sejuani" */
 export const and = (items: string[]) => new Intl.ListFormat('en-GB').format(items)
-const or = (items: string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
+/** "Vi, Zac or Sejuani" */
+export const either = (items: string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
 
 // ---- out ----------------------------------------------------------------------------------------------
 
@@ -37,18 +38,29 @@ export function planText(plan: PlanData, series: Series): string {
   const [us, them] = plan.teams, aim = aimOf(series, plan), target = plan.targets.find((t) => t.role === aim?.role)
   const board = plan.boards[aim ? `${aim.role}:${aim.strength}` : 'none']
   const name = them.players.find((p) => p.role === aim?.role)?.player
-  /** The coach's own choices are meant to happen, the suggestions are alternatives: "Ahri and Vi, or else Azir or Orianna". */
+  /** What the sheet shows for a game: the coach's own first, then what the plan adds. */
   const list = (game: number, kind: Kind) => {
-    const mine = series.wants[game]?.[kind] ?? [], ideas = (kind === 'pick' ? board.take : board.ban)?.[game - plan.games[0]] ?? []
-    return [and(mine), or(ideas.map(([c]) => c).filter((c) => !mine.includes(c)))].filter(Boolean).join(', or else ')
+    const mine = series.wants[game]?.[kind] ?? [], ideas = (kind === 'pick' ? board.take : board.ban)[game - plan.games[0]]
+    return and([...mine, ...ideas.map(([c]) => c).filter((c) => !mine.includes(c))])
   }
   return [
     `${us.name} against ${them.name}, best of ${plan.best_of}`,
     target && aim
       ? `Go after ${name} (${aim.role}): off their comfort champions ${pct(target[aim.strength])} of the time in ${gameRange(plan.late)} of ${plan.runs} simulated series, instead of ${pct(target.normal)}.`
       : 'Draft normally, nobody in particular to go after.',
-    ...plan.games.map((g) => [`Game ${g}:`, list(g, 'pick') && `take ${list(g, 'pick')}.`, list(g, 'ban') ? `Ban ${list(g, 'ban')}.` : 'Ban as usual.'].filter(Boolean).join(' ')),
-  ].join('\n')
+    ...plan.games.map((g) => [`Game ${g}:`, list(g, 'pick') && `take ${list(g, 'pick')},`, `ban ${list(g, 'ban')}.`].filter(Boolean).join(' ')),
+    ifGone(plan, aim),
+  ].filter(Boolean).join('\n')
+}
+
+/** What to do when a champion we want is gone: the next on the sheet, and then what follows in the target's list. */
+export function ifGone(plan: PlanData, aim: Aim | null): string {
+  const target = plan.targets.find((t) => t.role === aim?.role)
+  const planned = target ? plan.boards[`${target.role}:${aim!.strength}`].take.flat().map(([c]) => c) : []
+  if (!target || !planned.length) return ''
+  const next = target.order.map((c) => c.champion).filter((c) => !planned.includes(c)).slice(0, 3)
+  if (planned.length === 1) return next.length ? `If ${planned[0]} is gone, take ${either(next)}.` : ''
+  return `If a pick is gone, take the next${next.length ? `, and after the last ${and(next)}` : ''}.`
 }
 
 // ---- in -----------------------------------------------------------------------------------------------

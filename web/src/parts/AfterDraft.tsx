@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { ROLES, type PoolRow, type Role } from '../lib/api'
+import { ROLES, useQuery, type PoolRow, type Role } from '../lib/api'
 import { gameRange, pct, plural, roleName } from '../lib/format'
 import { useReview, type Seat } from '../lib/lookahead'
-import { lockedBefore, useApp, type Aim } from '../lib/series'
+import { lockedBefore, planRequest, playedGames, useApp, type Aim } from '../lib/series'
 import { and } from '../lib/share'
 import { Magnet } from './Magnet'
 
@@ -23,8 +23,9 @@ export function Done({ aim, n, target, next, onNext, onRest, onStop }: {
   onRest?: () => void // the app plays the rest of a rehearsal for us
   onStop?: () => void // it's doing that
 }) {
-  const { meta, series } = useApp()
+  const { meta, series, edits } = useApp()
   const { review, error } = useReview(aim, n)
+  useQuery(onNext && n === playedGames(series) ? '/api/plan' : null, planRequest(meta, series, edits)) // while this is read, for the next draft
   const button = useNextButton()
   const picked = new Set(lockedBefore(meta, series, n + 1)) // bans are over, picks stay gone
   const t = review?.target, took = t && and(t.took)
@@ -51,7 +52,7 @@ export function Done({ aim, n, target, next, onNext, onRest, onStop }: {
         )}
         {ours.some((s) => s.off !== null) && (
           <p>
-            {price.length ? `The price: ${and(price.map((s) => `${s.player} on ${s.champion}`))} ${price.length === 1 ? 'was' : 'were'} off comfort.` : 'It cost us nothing: nobody of ours was off comfort.'}
+            {price.length ? `On our side, ${and(price.map((s) => `${s.player} on ${s.champion}`))} ${price.length === 1 ? 'was' : 'were'} off comfort.` : 'It cost us nothing: nobody of ours was off comfort.'}
             {ours.some((s) => s.off === null) && ' That’s for the players whose pools we know.'}
           </p>
         )}
