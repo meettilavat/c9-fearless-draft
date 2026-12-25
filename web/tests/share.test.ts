@@ -296,7 +296,7 @@ test('the plan as text says what the sheet shows', () => {
   const plan = {
     games: [2, 3], late: [3], runs: 400, best_of: 3, played: [], bans: { lean: 1, commit: 3 },
     teams: [{ id: 't0', name: 'Copper Foxes', players: [] }, { id: 't3', name: 'Lantern Row', players: [{ role: 'mid', player: 'Goblet' }] }],
-    targets: [{ role: 'mid', order, normal: 0.3, lean: 0.452, commit: 0.6, cost: { lean: 0, commit: 0 } }],
+    targets: [{ role: 'mid', order, normal: 0.3, lean: 0.452, commit: 0.6, cost: { lean: null, commit: null } }],
     boards: {
       none: { take: [[], []], ban: [[['Vi', 0.3]], [['Vi', 0.4]]] },
       'mid:lean': { take: [[['Syndra', 1]], [['Azir', 0.8]]], ban: [[['Vi', 0.3], ['Rell', 0.2]], [['Viktor', 0.5], ['Vi', 0.2]]] },

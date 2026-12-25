@@ -5,6 +5,7 @@ import { aimOf, planRequest, playedGames, useApp, type Aim } from '../lib/series
 import { and, ifGone } from '../lib/share'
 import { vars } from '../lib/style'
 import { ChampionPicker, Choice, Fresh, Stroke } from '../parts/controls'
+import { Drawbacks } from '../parts/Drawbacks'
 import { Files } from '../parts/Files'
 import { Magnet } from '../parts/Magnet'
 
@@ -122,7 +123,6 @@ function Call({ plan, target, strength }: { plan: PlanData; target: Target | nul
         <p>Choose a player to see which of their champions to take in which game, and when bans start to help.</p>
       </section>
     )
-  const cost = target.cost[strength]
   return (
     <section className="call">
       <h2>Go after {name}</h2>
@@ -130,10 +130,10 @@ function Call({ plan, target, strength }: { plan: PlanData; target: Target | nul
         onChange={(s) => dispatch({ type: 'target', target: { role: target.role, strength: s } })} />
       <p className="big">
         <b>{pct(target[strength])}</b> {plan.late.length === 1 ? 'of the time off their comfort champions in' : 'of'} {gameRange(plan.late)}
-        {plan.late.length > 1 && ' off their comfort champions'}, instead of {pct(target.normal)}.
+        {plan.late.length > 1 && ` off their comfort champions if it goes to game ${plan.best_of}`}, instead of {pct(target.normal)}.
       </p>
       <OnePerGame plan={plan} target={target} strength={strength} />
-      {cost >= 0.02 && <p>The price: our own players are off comfort {Math.round(cost * 100)} points more often.</p>}
+      <Drawbacks plan={plan} aim={{ role: target.role, strength }} />
     </section>
   )
 }

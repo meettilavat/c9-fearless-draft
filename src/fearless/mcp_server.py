@@ -154,14 +154,14 @@ def shares(rows: Iterable[list]) -> str:
     return ", ".join(f"{c} ({pct(p)})" for c, p, *_ in rows)
 
 
-def if_they_see_it(seen: dict, aim: dict, late: list[int], them: str, names: dict[str, str | None]) -> str:
+def if_they_see_it(seen: dict, aim: dict, late: list[int], names: dict[str, str | None]) -> str:
     """What the Plan page says about the other team's best answer, and whom we go after then."""
-    left, after = seen["answered"], seen["next"]
-    opens = (f"{them} sees it coming and opens with one of {names[aim['role']]}'s champions"
+    left, after, planned = seen["answered"], seen["next"], aim[seen["strength"]]
+    opens = (f"the other team sees it coming and uses its first pick on one of {names[aim['role']]}'s champions"
              + (f" from game {seen['from']} on" if len(late) > 1 else ""))
-    if 2 * left >= aim["normal"] + aim[seen["strength"]]:  # at least half of what the plan gains
+    if 2 * left >= aim["normal"] + planned:  # at least half of what the plan gains
         return f"Even if {opens}, it's still {pct(left)}."
-    return f"If {opens}, that drops to {pct(left)}." + (
+    return f"If {opens}, the {pct(planned)} drops to {pct(left)}." + (
         f" Then go after {names[after['role']]}: off comfort {pct(after['off'])} of the time in "
         f"{game_range([after['from'], late[-1]])}, instead of {pct(after['normal'])}." if after else "")
 
@@ -274,11 +274,10 @@ def plan_series(
     order = [c["champion"] for c in aim["order"]]
     seen = api.what_if_they_see_it_coming(api.CounterRequest(**series, role=role, strength=hard))
     out += ["", f"{'Go after' if target else 'Best target'}: {name} ({role}). "
-                f"{pct(aim[hard])} of {late} off comfort, instead of {pct(aim['normal'])}"
-                + (f", if all {best_of} games are played." if len(plan["late"]) > 1 else ".")
+                f"{pct(aim[hard])} of {late} off comfort{f' if it goes to game {best_of}' if len(plan['late']) > 1 else ''}, instead of {pct(aim['normal'])}."
                 + (f" The price: {ours[cost['role']]} is off comfort {count(whole(cost['more'] * 100), 'point')} more often"
                    + (f", most of all in {game_range(cost['most_in'])}." if cost["most_in"] else ".") if cost else ""),
-            if_they_see_it(seen, aim, plan["late"], m.team_name(b), names),
+            if_they_see_it(seen, aim, plan["late"], names),
             f"Take one of their champions in every game, and if it's gone the next one: {', '.join(order[:len(games) + 3])}. "
             f"They are what {name} would fall back on in {late}, and our players can play them." if order
             else f"None of our players can play one of {name}'s champions, so only bans can take them away.",

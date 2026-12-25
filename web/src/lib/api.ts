@@ -77,8 +77,10 @@ export interface Target {
   normal: number
   lean: number
   commit: number
-  cost: Record<Strength, number>
+  cost: Record<Strength, Price | null> // null: none of ours is off comfort noticeably more often
 }
+/** Who of ours pays most for a plan: how much more often they're off comfort, and the games where it's worst. */
+export interface Price { role: Role; more: number; most_in: number[] }
 export type Gain = [champion: string, whenFirst: number, whenSecond: number]
 export interface PlanData {
   games: number[]
