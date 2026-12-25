@@ -104,7 +104,7 @@ def test_calls_compare_game_by_game():
         return {"series_id": series, "late": [3, 4, 5], "call": "mid", "players": players}
     c = evidence.calls([look("a", [True] * 3, [.2, .3, .4]), look("b", [False, False, True, None], [.1, .2, .5, .6])])
     assert c["plans"] == 2 and c["named"] == {"off": 2, "of": 2, "said": .45} and c["others"] == {"off": 8, "of": 8, "said": .45}
-    assert c["gap"] == .55 and c["took"] == 3.5 and (c["took_normal"], c["took_lean"]) == (2, 3)
+    assert c["gap"] == c["gap_all"] == .55 and c["took"] == 3.5 and (c["took_normal"], c["took_lean"]) == (2, 3)
 
 
 # ---- which matches of the public record count ---------------------------------------------------------
@@ -235,7 +235,7 @@ def test_published_evidence_backs_up_what_the_proof_page_says():
         assert theirs["z"] > 5 and other["points"] < 2 * other["error"], "of the champions of their role, only the ones they know pushed them off comfort"
         assert elsewhere["points"] < 2 * elsewhere["error"], "nor did what the other team took from them in its last series"
         c = e["calls"]
-        assert c["plans"] > 500 and abs(c["gap"]) < max(3 * c["error"], .03), "off comfort as often as it says, also for the player it names"
+        assert c["plans"] > 500 and abs(c["gap"]) < .03, "off comfort about as often as it says, also for the player it names"
         assert abs(e["pool_left_and_winning"]["z"]) < 2, "teams with more champions left didn't clearly win more"
         assert abs(e["off_comfort_and_winning"]["z"]) < 2, "from one game to the next, it made no clear difference to who won"
         assert abs(e["focus"]["happened"] - e["focus"]["normal"]) < .1, "nobody goes after one player on purpose yet"
@@ -253,10 +253,8 @@ def test_published_evidence_backs_up_what_the_proof_page_says():
     assert weaker["season"]["comfort"]["z"] > 2 and weaker["all_games"]["comfort"]["z"] > 2, "teams with more players off comfort lose more"
 
 
-def test_worlds_was_a_little_steadier_than_the_app_thought():
+def test_the_app_expected_too_much_at_worlds():
     """These matches were played after the ones the app was made from. The page says what it expected and what came."""
     worlds = client.get("/api/evidence").json()["public"]["worlds"]
-    named, everyone = worlds["named"], [worlds["named"], worlds["others"]]
-    assert worlds["series"] == 26 and abs(worlds["gap"]) < 1.96 * worlds["error"], "within the give or take for the players it named"
-    assert sum(x["off"] for x in everyone) < sum(x["said"] * x["of"] for x in everyone), "over all players it expected more"
-    assert named["off"] / named["of"] > worlds["others"]["off"] / worlds["others"]["of"], "it still named the right ones"
+    assert worlds["series"] == 26 and worlds["gap"] < 0, "too much for the players it named"
+    assert worlds["gap_all"] < -2 * worlds["error_all"], "they stuck to what they knew more than it thought"

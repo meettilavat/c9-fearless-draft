@@ -557,59 +557,68 @@
  "calls": {
   "plans": 954,
   "series": 479,
-  "gap": -0.006,
+  "gap": -0.021,
   "error": 0.012,
+  "series_all": 479,
+  "gap_all": -0.011,
+  "error_all": 0.005,
   "named": {
-   "off": 689,
+   "off": 650,
    "of": 1431,
-   "said": 0.488
+   "said": 0.475
   },
   "others": {
-   "off": 2381,
+   "off": 2420,
    "of": 5320,
-   "said": 0.46
+   "said": 0.463
   },
-  "took": 1.5,
+  "took": 1.4,
   "took_normal": 1.4,
-  "took_lean": 1.9,
+  "took_lean": 2.6,
   "seasons": {
    "2025": {
     "plans": 686,
     "series": 343,
-    "gap": -0.017,
-    "error": 0.015,
+    "gap": -0.025,
+    "error": 0.014,
+    "series_all": 343,
+    "gap_all": -0.013,
+    "error_all": 0.006,
     "named": {
-     "off": 503,
+     "off": 480,
      "of": 1030,
-     "said": 0.505
+     "said": 0.491
     },
     "others": {
-     "off": 1850,
+     "off": 1873,
      "of": 3823,
-     "said": 0.495
+     "said": 0.499
     },
     "took": 1.4,
     "took_normal": 1.3,
-    "took_lean": 1.8
+    "took_lean": 2.6
    },
    "2026": {
     "plans": 268,
     "series": 136,
-    "gap": 0.02,
+    "gap": -0.011,
     "error": 0.023,
+    "series_all": 136,
+    "gap_all": -0.007,
+    "error_all": 0.011,
     "named": {
-     "off": 186,
+     "off": 170,
      "of": 401,
-     "said": 0.443
+     "said": 0.435
     },
     "others": {
-     "off": 531,
+     "off": 547,
      "of": 1497,
-     "said": 0.37
+     "said": 0.372
     },
     "took": 1.6,
     "took_normal": 1.5,
-    "took_lean": 2.1
+    "took_lean": 2.8
    }
   }
  },
@@ -661,5 +670,5 @@
    "reliability": 0.0
   }
  },
- "generated": "2026-12-24T19:59:03+00:00"
+ "generated": "2026-12-25T04:09:15+00:00"
 }

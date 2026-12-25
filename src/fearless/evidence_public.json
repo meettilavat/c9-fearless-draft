@@ -646,81 +646,93 @@
  },
  "calls": {
   "plans": 2308,
-  "series": 1159,
-  "gap": -0.011,
+  "series": 1158,
+  "gap": -0.006,
   "error": 0.007,
+  "series_all": 1160,
+  "gap_all": -0.012,
+  "error_all": 0.003,
   "named": {
-   "off": 1239,
-   "of": 3530,
-   "said": 0.362
+   "off": 1272,
+   "of": 3526,
+   "said": 0.367
   },
   "others": {
-   "off": 3627,
-   "of": 13586,
-   "said": 0.28
+   "off": 3594,
+   "of": 13590,
+   "said": 0.279
   },
-  "took": 1.9,
+  "took": 1.8,
   "took_normal": 1.8,
-  "took_lean": 2.4,
+  "took_lean": 2.8,
   "seasons": {
    "2025": {
     "plans": 767,
-    "series": 386,
-    "gap": -0.006,
-    "error": 0.013,
+    "series": 385,
+    "gap": -0.018,
+    "error": 0.012,
+    "series_all": 387,
+    "gap_all": -0.023,
+    "error_all": 0.006,
     "named": {
-     "off": 489,
+     "off": 467,
      "of": 1203,
-     "said": 0.412
+     "said": 0.407
     },
     "others": {
-     "off": 1555,
+     "off": 1577,
      "of": 4619,
-     "said": 0.364
+     "said": 0.365
     },
-    "took": 1.8,
-    "took_normal": 1.7,
-    "took_lean": 2.2
+    "took": 1.7,
+    "took_normal": 1.6,
+    "took_lean": 2.8
    },
    "2026": {
     "plans": 1541,
     "series": 773,
-    "gap": -0.013,
+    "gap": 0.001,
     "error": 0.009,
+    "series_all": 773,
+    "gap_all": -0.007,
+    "error_all": 0.004,
     "named": {
-     "off": 750,
-     "of": 2327,
-     "said": 0.336
+     "off": 805,
+     "of": 2323,
+     "said": 0.346
     },
     "others": {
-     "off": 2072,
-     "of": 8967,
-     "said": 0.237
+     "off": 2017,
+     "of": 8971,
+     "said": 0.234
     },
     "took": 1.9,
-    "took_normal": 1.9,
-    "took_lean": 2.5
+    "took_normal": 1.8,
+    "took_lean": 2.8
    }
   }
  },
  "worlds": {
   "plans": 52,
   "series": 26,
-  "gap": -0.052,
-  "error": 0.034,
+  "gap": -0.086,
+  "error": 0.04,
+  "series_all": 26,
+  "gap_all": -0.045,
+  "error_all": 0.013,
   "named": {
-   "off": 14,
+   "off": 11,
    "of": 78,
-   "said": 0.231
+   "said": 0.227
   },
   "others": {
-   "off": 24,
+   "off": 27,
    "of": 311,
-   "said": 0.12
+   "said": 0.121
   },
   "took": 2.3,
   "took_normal": 2.4,
-  "took_lean": 3.1
+  "took_lean": 3.3
  },
  "shared": {
   "series": 518,
@@ -740,5 +752,5 @@
    "n": 20676
   }
  },
- "generated": "2026-12-24T20:02:56+00:00"
+ "generated": "2026-12-25T04:10:44+00:00"
 }

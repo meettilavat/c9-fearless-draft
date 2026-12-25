@@ -11,7 +11,8 @@ export interface Effect { points: number; error: number; z: number; n: number }
 interface Late { off: number; of: number; said: number | null }
 /** The player the plan named against the other four, and how many of that player's champions were taken in a series. */
 export interface Summary { named: Late; others: Late; took: number; took_normal: number; took_lean: number }
-export interface Calls extends Summary { plans: number; series: number; gap: number; error: number }
+/** How far off it was, and the error of that: for the player it named, and over all five. */
+export interface Calls extends Summary { plans: number; series: number; gap: number; error: number; gap_all: number; error_all: number }
 
 /** What the other team's picks do to a player, measured on one record of real series. */
 export interface Measured {

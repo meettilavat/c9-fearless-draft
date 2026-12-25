@@ -314,16 +314,19 @@ def by_region(t: Table) -> dict[str, dict]:
 
 
 def calls(looks: list[dict]) -> dict:
-    """The player the plan would have named: off comfort as often as it said? The error is clustered by series."""
-    miss = defaultdict(lambda: np.zeros(2))
-    for m in looks:
-        for p in (p for p in m["players"] if p["role"] == m["call"]):
-            for g in (g for n, g in enumerate(p["games"], 1) if n in m["late"] and g["off"] is not None):
-                miss[m["series_id"]] += (g["off"] - g["said"], 1)
-    off, n = np.array(list(miss.values())).T
-    gap = off.sum() / n.sum()
-    return {"plans": sum(bool(m["call"]) for m in looks), "series": len(miss), "gap": round(float(gap), 3),
-            "error": round(float(((off - gap * n) ** 2).sum() ** 0.5 / n.sum()), 3), **summary(looks)}
+    """The player the plan would have named: off comfort as often as it said? And all five? The errors are clustered by series."""
+    out = {"plans": sum(bool(m["call"]) for m in looks)}
+    for who, more in (("named", ""), ("all", "_all")):
+        miss = defaultdict(lambda: np.zeros(2))
+        for m in looks:
+            for p in (p for p in m["players"] if who == "all" or p["role"] == m["call"]):
+                for g in (g for n, g in enumerate(p["games"], 1) if n in m["late"] and g["off"] is not None):
+                    miss[m["series_id"]] += (g["off"] - g["said"], 1)
+        off, n = np.array(list(miss.values())).T
+        gap = off.sum() / n.sum()
+        out |= {f"series{more}": len(miss), f"gap{more}": round(float(gap), 3),
+                f"error{more}": round(float(((off - gap * n) ** 2).sum() ** 0.5 / n.sum()), 3)}
+    return out | summary(looks)
 
 
 def taken(rows: list[dict]) -> dict:

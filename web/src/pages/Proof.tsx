@@ -104,13 +104,13 @@ function Named({ d, e }: { d: Results; e: Evidence }) {
   return (
     <section className="claim">
       <div>
-        <h2>The player it tells you to go after is off comfort as often as it says</h2>
+        <h2>The player it tells you to go after is off comfort about as often as it says</h2>
         <p>For every best of 3 and 5 we made the plan again, for both teams, from what was known that morning.</p>
         <p>
-          Worlds 2026, the world championship, is the strictest of these tests: the app was made from matches that ended before it began. The players
-          it named were off comfort in {worlds.named.off} of {worlds.named.of} late games. It had
+          Worlds 2026, the world championship, is the strictest of these tests: the app was made from matches that ended before it began. There it
+          expected too much. The players it named were off comfort in {worlds.named.off} of {worlds.named.of} late games, and it had
           expected {Math.round(worlds.named.said! * worlds.named.of)}, give or take {Math.round(1.96 * worlds.error * worlds.named.of)}. Over all
-          players it expected {Math.round(expected(worlds))} and it was {worlds.named.off + worlds.others.off}, so at Worlds they stuck to what they
+          players it was {worlds.named.off + worlds.others.off}, and it had expected {Math.round(expected(worlds))}. At Worlds they stuck to what they
           knew more than it thought.
         </p>
         <p>
