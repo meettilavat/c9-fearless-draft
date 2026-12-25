@@ -69,6 +69,8 @@ def tool(title: str, always_real: bool = False) -> Callable[[Callable[..., str]]
 Team = Annotated[str, Field(description="A team's name or short name, such as LYON, Cloud9 or C9")]
 Us = Annotated[str | None, Field(
     description="Our team. Leave it out for the app's default, which is Cloud9 in the real data")]
+Disabled = Annotated[list[str] | None, Field(
+    description="Champions that are disabled at the moment, so neither team can pick or ban them")]
 
 _LOADING = Lock()
 
@@ -214,6 +216,12 @@ def played_games(games: list[Played] | None) -> list[api.PlayedGame]:
                            bans=api.Bans(us=names(g.our_bans), them=names(g.their_bans))) for g in games or []]
 
 
+def left_out(disabled: list[str] | None) -> tuple[rosters.Edits, str]:
+    """The disabled champions as the app sends them, and the sentence that tells the agent they count."""
+    names = list(dict.fromkeys(map(champion, disabled or [])))
+    return rosters.Edits(disabled=names), f" Neither team can pick or ban {listed(names, 'or')}." if names else ""
+
+
 def role_to_target(m: DraftModel, them: str, target: str) -> str:
     """The role of the player we want to run out of champions, given by role or by name."""
     names = {r: m.player_name[p] for r, p in m.lineup[them].items()}
@@ -242,7 +250,8 @@ def plan_series(
         picks_first: Annotated[Literal["us", "them"] | None, Field(
             description="Who picks first in the next game, if known")] = None,
         our_plan: Annotated[list[Wish] | None, Field(
-            description="Champions we already mean to pick or ban, per game")] = None
+            description="Champions we already mean to pick or ban, per game")] = None,
+        disabled: Disabled = None
 ) -> str:
     """Who can we run out of champions, and what do we take and ban for it, game by game?
 
@@ -252,14 +261,15 @@ def plan_series(
     m, a, b = live(), team_id(us), team_id(them)
     wanted = role_to_target(m, b, target) if target else None
     wants = {w.game: {"pick": list(map(champion, w.pick)), "ban": list(map(champion, w.ban))} for w in our_plan or []}
+    edits, without = left_out(disabled)
     series = {"us": a, "them": b, "best_of": best_of, "first": picks_first, "played": played_games(played),
-              "wants": wants}
+              "wants": wants, "edits": edits}
     plan = api.series_plan(api.PlanRequest(**series))
     games, late = plan["games"], game_range(plan["late"])
     names = {p["role"]: p["player"] for p in plan["teams"][1]["players"]}
     unknown = [f"{p['player']} ({p['role']})" for p in plan["teams"][1]["players"] if not p["known"]]
     out = [f"{m.team_name(a)} against {m.team_name(b)}, best of {best_of}, before game {games[0]}. "
-           f"{plan['runs']} simulated series per option."]
+           f"{plan['runs']} simulated series per option.{without}"]
     if plan["targets"]:
         out += ["", f"How often each player is off comfort in {late}, if we draft normally, lean in on them "
                     "or go all in:",
@@ -301,17 +311,18 @@ def plan_series(
 
 
 @tool("What to practice")
-def what_to_practice(them: Team, us: Us = None, best_of: Literal[3, 5] = 5) -> str:
+def what_to_practice(them: Team, us: Us = None, best_of: Literal[3, 5] = 5, disabled: Disabled = None) -> str:
     """Whom of our own players can they run out of champions, and which new champion would help that player most?
 
     Lets them go after each of our players in turn, gives that player one more champion and plays the series again.
     Use it for questions about preparation: what to learn, what to scrim, who on our side has too small a pool.
     """
     m, a, b = live(), team_id(us), team_id(them)
-    r = api.what_to_practice(api.PlanRequest(us=a, them=b, best_of=best_of))
+    edits, without = left_out(disabled)
+    r = api.what_to_practice(api.PlanRequest(us=a, them=b, best_of=best_of, edits=edits))
     late = game_range(r["late"])
     out = [f"{m.team_name(a)} before a best of {best_of} against {m.team_name(b)}. "
-           f"{r['runs']} simulated series per champion, with them going after that player.", "",
+           f"{r['runs']} simulated series per champion, with them going after that player.{without}", "",
            f"How often our players are off comfort in {late} as their target, the most exposed first, "
            "and with one more champion ready:"]
     for p in r["players"]:
@@ -402,7 +413,8 @@ def draft_next(
         so_far: Annotated[list[str] | None, Field(
             description='Every ban and pick so far, in order. "none" is a missed ban')] = None,
         played: Annotated[list[Played] | None, Field(
-            description="Games of this series that are over, in order")] = None
+            description="Games of this series that are over, in order")] = None,
+        disabled: Disabled = None
 ) -> str:
     """The next step of a live draft: what we should take or ban on our turn, or what they will probably do on theirs.
 
@@ -410,21 +422,22 @@ def draft_next(
     """
     m, a, b = live(), team_id(us), team_id(them)
     names = ["" if key(c) in ("", "none") else champion(c) for c in so_far or []]
-    before = played_games(played)
+    before, (edits, without) = played_games(played), left_out(disabled)
     locked, seen = [c for g in before for c in (*g.us, *g.them)], set()
     if len(names) > len(DRAFT_ORDER):
         raise ToolError(f"A draft has {len(DRAFT_ORDER)} bans and picks, not {len(names)}.")
     for c in filter(None, names):
-        if c in seen or c in locked:
+        if c in seen or c in locked or c in edits.disabled:
             raise ToolError(f"{c} is in the draft twice." if c in seen
-                            else f"{c} was picked in an earlier game, so it is gone.")
+                            else f"{c} was picked in an earlier game, so it is gone." if c in locked
+                            else f"{c} is in the draft, so it can't be disabled.")
         seen.add(c)
     order = draft_order(first_pick)
     d = api.draft(api.DraftRequest(
-        us=a, them=b, us_side=our_side, first_side=first_pick, locked=locked, bans_before=[g.bans for g in before],
+        us=a, them=b, us_side=our_side, first_side=first_pick, locked=locked, bans_before=[g.bans for g in before], edits=edits,
         actions=[api.Action(action=act, side=side, champion=c) for (act, side), c in zip(order, names)]))
     whose = {our_side: m.team_name(a), other(our_side): m.team_name(b)}
-    out = [f"{whose['blue']} on blue against {whose['red']} on red, {first_pick} goes first."]
+    out = [f"{whose['blue']} on blue against {whose['red']} on red, {first_pick} goes first.{without}"]
     for side, who in whose.items():
         picks, bans = ([c or "nobody" for turn, c in zip(order, names) if turn == (action, side)] or ["nothing yet"]
                        for action in ("pick", "ban"))

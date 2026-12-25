@@ -45,7 +45,7 @@ export function Files({ plan }: { plan: PlanData }) {
     <div className="files">
       <button type="button" className="main" onClick={() => window.print()}>Print</button>
       <button type="button" onClick={() => void link()}>Copy a link</button>
-      <button type="button" onClick={() => void copy(planText(plan, series), 'Copied. Paste it into a chat.')}>Copy as text</button>
+      <button type="button" onClick={() => void copy(planText(plan, series, edits.disabled), 'Copied. Paste it into a chat.')}>Copy as text</button>
       <button type="button" onClick={save}>Save to a file</button>
       <button type="button" onClick={() => input.current?.click()}>Open a file</button>
       <input ref={input} type="file" accept="application/json" hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = '' }} />

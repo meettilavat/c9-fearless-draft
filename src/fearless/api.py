@@ -123,6 +123,11 @@ class PlanRequest(BaseModel):
     first: str | None = None  # who picks first in the next game, if known: "us" or "them"
     edits: Edits = Field(default_factory=Edits)
 
+    @property
+    def gone(self) -> set[str]:
+        """What neither team can take any more: picked in an earlier game, or disabled."""
+        return {c for g in self.played for c in (*g.us, *g.them)}.union(self.edits.disabled)
+
 
 _PLANS: OrderedDict[str, dict] = OrderedDict()
 
@@ -137,8 +142,7 @@ def series_plan(req: PlanRequest):
     if key not in _PLANS:
         m = model_for(req.edits)
         check_teams(m, req.us, req.them)
-        gone = {c for g in req.played for c in (*g.us, *g.them)}
-        _PLANS[key] = planner.plan(m, req.us, req.them, req.best_of, len(req.played), gone,
+        _PLANS[key] = planner.plan(m, req.us, req.them, req.best_of, len(req.played), req.gone,
                                    {g - 1: w for g, w in req.wants.items()}, req.first,
                                    past_bans=memory_of(req.us, req.them, [g.bans for g in req.played]))
         _PLANS[key]["played"] = [{who: {r: c for c, r in m.assign_roles(team, picks).items()}
@@ -169,8 +173,7 @@ def answer(question: str, req: PlanRequest, work: Callable[[DraftModel, dict], d
     if key not in _ANSWERS:
         m = model_for(req.edits)
         check_teams(m, req.us, req.them)
-        _ANSWERS[key] = work(m, {"gone": {c for g in req.played for c in (*g.us, *g.them)},
-                                 "past_bans": memory_of(req.us, req.them, [g.bans for g in req.played])})
+        _ANSWERS[key] = work(m, {"gone": req.gone, "past_bans": memory_of(req.us, req.them, [g.bans for g in req.played])})
         while len(_ANSWERS) > 64:
             _ANSWERS.popitem(last=False)
     _ANSWERS.move_to_end(key)
@@ -213,15 +216,20 @@ class DraftRequest(BaseModel):
     planned: list[str] = Field(default_factory=list, max_length=20)  # what the coach wants to do with this turn
     edits: Edits = Field(default_factory=Edits)
 
+    @property
+    def gone(self) -> set[str]:
+        """What neither team can take in this game, whatever happens in the draft."""
+        return {*self.locked, *self.edits.disabled}
+
 
 @app.post("/api/draft")
 def draft(req: DraftRequest):
     m = model_for(req.edits)
     check_teams(m, req.us, req.them)
     blue, red = (req.us, req.them) if req.us_side == "blue" else (req.them, req.us)
-    state = DraftState(blue, red, [(a.action, a.side, a.champion) for a in req.actions], set(req.locked), req.first_side,
+    state = DraftState(blue, red, [(a.action, a.side, a.champion) for a in req.actions], req.gone, req.first_side,
                        memory_of(req.us, req.them, req.bans_before))
-    gone = set(req.locked) | {a.champion for a in req.actions}
+    gone = req.gone | {a.champion for a in req.actions}
     return {**m.advise(state, req.us_side, planned=tuple(req.planned)), "pools": {"us": m.pools(req.us, gone), "them": m.pools(req.them, gone)},
             "roles": {side: m.assign_roles(state.team_for(side), state.picks(side)) for side in ("blue", "red")}}
 

@@ -6,13 +6,15 @@ import type { Edits, Kind, Level, Meta, PlanData, Role, Side, Strength } from '.
 import { gameRange, pct } from './format.ts'
 import { aimOf, lineupOf, type Aim, type BestOf, type Game, type Plan, type Series } from './series.ts'
 
-const MOST = { code: 16_000, text: 200_000, planned: 20, name: 40 } // no real plan comes near these
+const MOST = { code: 16_000, text: 200_000, planned: 20, name: 40, disabled: 40 } // no real plan comes near these
 const ROLES: Role[] = ['top', 'jungle', 'mid', 'bot', 'support']
 const CHAMPION = /^\p{Lu}[\p{L}\p{N} .'’&-]{0,29}$/u // not only those in the match data: a draft can have a newer one
 
 /** "Vi, Zac and Sejuani" */
 export const and = (items: string[]) => new Intl.ListFormat('en-GB').format(items)
-const or = (items: string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
+/** "Vi, Zac or Sejuani" */
+export const either = (items: string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
+export const nobodyCan = (disabled: string[]) => `Disabled: neither team can pick or ban ${either(disabled)}.`
 
 // ---- out ----------------------------------------------------------------------------------------------
 
@@ -21,7 +23,8 @@ export function toSend({ series, edits }: Plan, meta: Meta) {
   const teams = meta.teams.filter((t) => t.id === series.us || t.id === series.them)
   const players = teams.flatMap((t) => Object.values(lineupOf(meta, edits, t)).map((p) => p.id))
   const only = <T extends object>(all: Record<string, T>, ids: string[]) => Object.fromEntries(Object.entries(all).filter(([id, x]) => ids.includes(id) && Object.keys(x).length))
-  return { version: 2, series, edits: { lineups: only(edits.lineups, [series.us, series.them]), pools: only(edits.pools, players) } }
+  const { lineups, pools, disabled } = edits
+  return { version: 2, series, edits: { lineups: only(lineups, [series.us, series.them]), pools: only(pools, players), ...(disabled?.length && { disabled }) } }
 }
 
 export const samePlan = (a: Plan, b: Plan, meta: Meta) => JSON.stringify(toSend(a, meta)) === JSON.stringify(toSend(b, meta))
@@ -33,14 +36,14 @@ export async function pack(plan: object): Promise<string> {
 }
 
 /** The plan in a few lines: whom to go after, and what to take and ban in each game. */
-export function planText(plan: PlanData, series: Series): string {
+export function planText(plan: PlanData, series: Series, disabled: string[] = []): string {
   const [us, them] = plan.teams, aim = aimOf(series, plan), target = plan.targets.find((t) => t.role === aim?.role)
   const board = plan.boards[aim ? `${aim.role}:${aim.strength}` : 'none']
   const name = them.players.find((p) => p.role === aim?.role)?.player
   /** The coach's own choices are meant to happen, the suggestions are alternatives: "Ahri and Vi, or else Azir or Orianna". */
   const list = (game: number, kind: Kind) => {
-    const mine = series.wants[game]?.[kind] ?? [], ideas = (kind === 'pick' ? board.take : board.ban)?.[game - plan.games[0]] ?? []
-    return [and(mine), or(ideas.map(([c]) => c).filter((c) => !mine.includes(c)))].filter(Boolean).join(', or else ')
+    const mine = (series.wants[game]?.[kind] ?? []).filter((c) => !disabled.includes(c)), ideas = (kind === 'pick' ? board.take : board.ban)?.[game - plan.games[0]] ?? []
+    return [and(mine), either(ideas.map(([c]) => c).filter((c) => !mine.includes(c)))].filter(Boolean).join(', or else ')
   }
   return [
     `${us.name} against ${them.name}, best of ${plan.best_of}`,
@@ -48,6 +51,7 @@ export function planText(plan: PlanData, series: Series): string {
       ? `Go after ${name} (${aim.role}): off their comfort champions ${pct(target[aim.strength])} of the time in ${gameRange(plan.late)} of ${plan.runs} simulated series, instead of ${pct(target.normal)}.`
       : 'Draft normally, nobody in particular to go after.',
     ...plan.games.map((g) => [`Game ${g}:`, list(g, 'pick') && `take ${list(g, 'pick')}.`, list(g, 'ban') ? `Ban ${list(g, 'ban')}.` : 'Ban as usual.'].filter(Boolean).join(' ')),
+    ...(disabled.length ? [nobodyCan(disabled)] : []),
   ].join('\n')
 }
 
@@ -120,7 +124,8 @@ export function readPlan(x: unknown, meta: Meta): Plan {
   }
   const lineups = map(e.lineups, (t, roles) => [team(t), map(roles, (role, p) => [oneOf<string>(role, ROLES), player(p)])])
   const pools = map(e.pools, (p, levels) => [player(p), map(levels, (c, level) => [champion(c), oneOf<Level>(level, ['main', 'ready', 'off'])])])
-  return { series, edits: toSend({ series, edits: { lineups, pools } as Edits }, meta).edits }
+  const disabled = distinct(list(e.disabled ?? [], MOST.disabled).map(champion)).sort() // plans from before there was a list have none
+  return { series, edits: toSend({ series, edits: { lineups, pools, disabled } as Edits }, meta).edits }
 }
 
 const opened = async (source: Promise<unknown>, meta: Meta, otherwise: string) => {

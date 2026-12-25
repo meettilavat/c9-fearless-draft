@@ -1,10 +1,10 @@
 /** Reads champion pools the way coaches keep them: cells from Google Sheets or Excel, comma lists, or one name per line. */
-import type { Edits, Level, Role, Who } from './api'
+import type { ByRole, Edits, Level, Role, Who } from './api'
 
 export interface Person { id: string; name: string; role: Role; who: Who }
 export interface Known {
   champions: string[]
-  unseen: string[] // in the game, but never on stage in the data, so the plan can't use them
+  unseen: string[] // in the game, but never on stage in the data
   people: Person[] // both line-ups
   others: string[] // everyone else in the data, so that Manna isn't taken for a misspelled Janna
   teams: Record<Who, string>
@@ -20,7 +20,7 @@ export interface Reading {
   groups: Group[]
   ratings: { key: string; shown: string; level: Level }[] // every rating in use, and what it is taken for
   guesses: [typed: string, read: string][]
-  unseen: string[]
+  unseen: string[] // champions nobody has brought to stage, so all there is to go by is the coach's word
   lost: string[] // what made no sense
   roles: boolean // players were named by role, so the team is an assumption
 }
@@ -479,20 +479,30 @@ export function readPools(text: string, known: Known, { home = 'us', owner = nul
     layout(rows, attempt, home, self ? { key: self.id, label: self.name, player: self.id, weight: 3 } : null)
     return attempt
   }).sort((a, b) => b.total() - a.total())
-  const unseen = new Set(known.unseen), groups = [...best.groups.values()] // with every champion, also those the plan can't use
+  const unseen = new Set(known.unseen), groups = [...best.groups.values()]
   const once = (all: Entry[]) => {
     const found = new Map<string, Entry>()
     for (const c of all) found.set(c.name, { ...c, rating: c.rating ?? found.get(c.name)?.rating ?? null }) // the last rating counts
     return [...found.values()]
   }
   return {
-    groups: groups.map((g) => ({ ...g, champions: once(g.champions.filter((c) => !unseen.has(c.name))) })).filter((g) => g.champions.length),
+    groups: groups.map((g) => ({ ...g, champions: once(g.champions) })).filter((g) => g.champions.length),
     ratings: [...best.ratings].map(([key, shown]) => ({ key, shown, level: LEVEL.get(key)! })),
     guesses: [...best.guesses],
     unseen: [...new Set(groups.flatMap((g) => g.champions.map((c) => c.name)))].filter((c) => unseen.has(c)),
     lost: [...new Set([...best.lost, ...groups.flatMap((g) => (g.player || g.champions.length ? [] : g.label))])], // a name with no champions, too
     roles: best.roles,
   }
+}
+
+// ---- who has what ----------------------------------------------------------------------------------------
+
+/** The roles of the players who have a champion, main or ready. For one nobody has brought to stage that's all we know. */
+export function rolesOf(pools: Edits['pools'], lineups: ByRole<{ id: string }>[]): Record<string, ByRole<number>> {
+  const out: Record<string, ByRole<number>> = {}
+  for (const [role, player] of lineups.flatMap((lineup) => Object.entries(lineup) as [Role, { id: string }][]))
+    for (const [champion, level] of Object.entries(pools[player.id] ?? {})) if (level !== 'off') (out[champion] ??= {})[role] = 1
+  return out
 }
 
 // ---- what a paste changes --------------------------------------------------------------------------------
