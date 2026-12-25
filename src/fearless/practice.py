@@ -156,7 +156,6 @@ def _flat(found: dict) -> dict:
     return {k: share(v) if isinstance(v, (float, np.ndarray)) else v for k, v in found.items()}
 
 
-
 def _points(x: float | np.ndarray) -> int:
     """Whole percentage points, rounded the way the app shows them."""
     return int(np.floor(share(x) * 100 + 0.5))

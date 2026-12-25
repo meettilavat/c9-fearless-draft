@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery } from '../lib/api'
 import type { Meeting, PastGame, PastMeetings, PastPlayer } from '../lib/evidence'
-import { day, gameRange, pct, plural, roleName } from '../lib/format'
+import { day, eventName, gameRange, pct, plural, roleName } from '../lib/format'
 import { useApp } from '../lib/series'
+import { and } from '../lib/share'
 import { Choice, Fresh } from '../parts/controls'
 import { Magnet } from '../parts/Magnet'
 
@@ -50,7 +51,7 @@ function Verdict({ d }: { d: PastMeetings }) {
     <ul className="standouts verdict">
       <li>
         <b>It would have gone after {most.player} {rest.length ? `in ${most.times} of ${plural(calls.length, 'series', 'series')}` : calls.length > 1 ? 'every time' : ''}</b>
-        {rest.length > 0 && <p>Otherwise {new Intl.ListFormat('en-US').format(rest.map((r) => `${r.player} (${r.times})`))}.</p>}
+        {rest.length > 0 && <p>Otherwise {and(rest.map((r) => `${r.player} (${r.times})`))}.</p>}
       </li>
       {s.named.said !== null && (
         <li>
@@ -109,7 +110,7 @@ function Result({ m: { series_id, date, event, stage, score: [us, them] } }: { m
     <a href={`#/proof/${series_id}`}>
       <b>{us === them ? 'Drew' : us > them ? 'Won' : 'Lost'} {us}–{them}</b>
       <small>{day(date)}</small>
-      <small>{event}, {stage}</small>
+      <small>{eventName(event)}, {stage}</small>
     </a>
   )
 }

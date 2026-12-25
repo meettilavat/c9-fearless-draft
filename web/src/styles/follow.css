@@ -15,7 +15,8 @@
 .follow-controls .choice { margin-left: 14px; }
 
 .follow-now { display: grid; grid-template-columns: minmax(0, 1fr) 270px; align-items: end; gap: 8px 40px; margin: 14px 0 10px; }
-.follow-line b { display: block; height: 62px; font-size: calc(54px * var(--fit)); line-height: 62px; font-weight: 800; letter-spacing: -.022em; white-space: nowrap; }
+.follow-line { container-type: inline-size; } /* on a narrow screen the big line shrinks until it fits next to the tally */
+.follow-line b { display: block; height: 62px; font-size: min(54px, calc(188cqi / var(--chars))); line-height: 62px; font-weight: 800; letter-spacing: -.022em; white-space: nowrap; }
 .follow-line span { font-size: 22px; line-height: 1.35; }
 .follow-tally { min-height: 92px; line-height: 1.35; }
 .follow-tally b { display: block; width: fit-content; font-size: 40px; line-height: 50px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; animation: tick .9s ease-in; }
@@ -66,7 +67,7 @@
 
 @media (max-height: 940px) and (min-width: 641px) {
   .follow-now { margin: 8px 0 4px; }
-  .follow-line b { height: 54px; font-size: calc(48px * var(--fit)); line-height: 54px; }
+  .follow-line b { height: 54px; font-size: min(48px, calc(188cqi / var(--chars))); line-height: 54px; }
   .follow-line span { font-size: 20px; }
   .follow-tally { min-height: 84px; }
   .follow-tally b { font-size: 36px; line-height: 42px; }
@@ -76,14 +77,16 @@
   .follow .turn { gap: 8px; }
 }
 @media (min-width: 1700px) and (min-height: 850px) { .follow { zoom: 1.2; } }
+@media (max-width: 900px) {
+  .follow-now { grid-template-columns: minmax(0, 1fr); }
+  .follow-tally { min-height: 48px; }
+  .follow-tally b { display: inline; font-size: 26px; line-height: 1; }
+}
 @media (max-width: 640px) {
   .follow-bar > div { column-gap: 10px; }
   .follow-bar > div > a { font-size: 14px; }
-  .follow-now { grid-template-columns: minmax(0, 1fr); }
   .follow-line b { display: grid; align-content: end; height: auto; min-height: 72px; font-size: 32px; line-height: 36px; white-space: normal; text-wrap: balance; }
   .follow-line span { display: block; min-height: 50px; font-size: 18px; }
-  .follow-tally { min-height: 48px; }
-  .follow-tally b { display: inline; font-size: 26px; line-height: 1; }
   .follow-controls .choice { margin-left: 0; }
   .follow-guesses li { grid-template-columns: 52px minmax(0, 1fr) 68px; gap: 12px; padding: 0 6px; }
   .follow-guesses small { font-size: 14px; }

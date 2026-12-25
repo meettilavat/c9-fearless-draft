@@ -25,6 +25,7 @@
   .closer td small { display: block; }
   .closer .numbers tr > * + * { padding-inline: 5px; }
 }
+@media screen and (max-width: 360px) { .closer .numbers :is(th, td) { padding-inline: 0 6px; font-size: 13px; } .closer td small { white-space: normal; } }
 /* Landscape: the results on the first sheet, then what it can't do and the closer look, unfolded. The series are links, so they stay on screen. */
 @media print {
   .surface:has(.twice) .real { display: none; }

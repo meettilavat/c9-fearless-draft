@@ -145,7 +145,7 @@ function Guesses({ d }: { d: Results }) {
       </p>
       <div className="pair">
         <Hits title={`${count(d.games)} games of the LCS and LEC in 2026, from GRID`} d={d} />
-        <Hits title={`${count(d.public.games)} games from all over the world in 2026, from Leaguepedia`} d={d.public} />
+        <Hits title={`${count(d.public.games)} games worldwide in 2026, from Leaguepedia`} d={d.public} />
       </div>
     </section>
   )

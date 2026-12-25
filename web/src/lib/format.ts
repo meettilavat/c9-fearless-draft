@@ -20,3 +20,6 @@ export const day = (iso: string, year = true) =>
 
 /** "January 2025" */
 export const month = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+
+/** "Worlds - 2026 Play-In" and "LCK - LCK Cup 2025" the way people say them */
+export const eventName = (event: string) => event.replace(/^(.+?) - (?=\1 )/, '').replace(' - ', ' ')

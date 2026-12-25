@@ -65,9 +65,9 @@ def theirs(model: DraftModel, us: str, them: str, role: str, usual: Runs, late: 
 def take_order(pool: list[dict]) -> list[dict]:
     """Of the target's champions those one of ours can play, best to take first. Any our player isn't comfortable on come last.
 
-    The order matters. We simulated best of 5 series between 23 random pairs of teams. With this order and one ban per late
-    game, the target was off comfort 23 points more often than usual, and our own players 2 points less often. With the same
-    champions in random order it was 14 points, and from the other end 9.
+    The order matters. `parts.py` plays best of 5 series between 23 random pairs of teams. Going down this list, with one ban
+    per late game, puts the target off comfort 25 points more often than drafting as usual (28 on the licensed matches). With
+    the same champions in random order it's 17 points, and from the other end 12. Our own players come out 2 points better.
     """
     return sorted((x for x in pool if x["can"] is not False), key=lambda x: x["can"] is True and not x["comfort"])
 

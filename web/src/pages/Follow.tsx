@@ -4,7 +4,7 @@ import {
   apply, blank, inTopFive, isDecided, picksOf, useClock, useFeed,
   type Drafted, type Expect, type Landed, type Message, type NextPlan, type Pace, type Start, type View,
 } from '../lib/follow'
-import { day, gameRange, pct, plural, roleName } from '../lib/format'
+import { day, eventName, gameRange, pct, plural, roleName } from '../lib/format'
 import { useApp } from '../lib/series'
 import { vars } from '../lib/style'
 import { Choice, Fresh, Stroke } from '../parts/controls'
@@ -116,7 +116,7 @@ export function Follow({ id }: { id: string }) {
         </div>
         {start && (
           <div>
-            <small>Best of {start.best_of}. {start.event}, {start.stage}, {day(start.date)}</small>
+            <small>Best of {start.best_of}. {eventName(start.event)}, {start.stage}, {day(start.date)}</small>
             <div className="follow-controls">
               {over
                 ? <button type="button" className="main" onClick={() => { jump(0); play(true) }}>Play it again</button>
@@ -133,7 +133,7 @@ export function Follow({ id }: { id: string }) {
         {start && draft && (
           <>
             <div className="follow-now">
-              <p className="follow-line"><b style={vars({ fit: Math.min(1, 36 / head.length) })}>{head}</b><span>{sub}</span></p>
+              <p className="follow-line"><b style={vars({ chars: head.length })}>{head}</b><span>{sub}</span></p>
               <p className="follow-tally">{named.length > 0 && <><b key={right}>{right} of {named.length}</b> picks and bans were among the app’s five best guesses</>}</p>
             </div>
             <p className="sr" role="status">{last?.kind !== 'expect' ? `${head}. ${sub}.` : draft.steps.length ? `${landed(draft, start)}. ${guess(draft.steps[draft.steps.length - 1])}.` : ''}</p>

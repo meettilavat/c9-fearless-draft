@@ -87,9 +87,10 @@ header.frame {
 }
 header.frame::after { content: ''; position: absolute; inset: auto 14px 0; height: 1px; background: var(--edge); }
 .brand { align-self: center; padding-bottom: 12px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; text-decoration: none; }
-.matchup { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; }
-.matchup select { max-width: 210px; font-weight: 700; }
-nav { display: flex; margin-left: auto; position: relative; z-index: 1; }
+.matchup { display: flex; align-items: center; gap: 10px; min-width: 0; padding-bottom: 12px; }
+.matchup select { flex: 0 1 210px; min-width: 0; font-weight: 700; }
+.matchup .choice { flex: none; }
+nav { display: flex; flex: none; margin-left: auto; position: relative; z-index: 1; }
 nav a { padding: 9px 20px 11px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; font-weight: 600; text-decoration: none; }
 nav a:hover { text-decoration: underline; }
 nav a[aria-current] { background: var(--board); border-color: var(--edge); }
@@ -97,7 +98,7 @@ footer.frame { padding: 18px 30px 28px; font-size: 13px; line-height: 1.5; color
 footer.frame p { max-width: 130ch; }
 footer.frame p + p { margin-top: 4px; }
 
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   header.frame { flex-wrap: wrap; padding-inline: 20px; }
   .matchup { order: 3; width: 100%; flex-wrap: wrap; padding-bottom: 14px; }
   .brand { padding-bottom: 4px; }
@@ -109,6 +110,6 @@ footer.frame p + p { margin-top: 4px; }
   header.frame { padding-inline: 14px; }
   header.frame::after { inset-inline: 6px; }
   nav { margin-left: 0; width: 100%; }
-  nav a, nav a[aria-current] { padding: 6px 12px; }
-  .matchup select { flex: 1 1 120px; min-width: 0; }
+  nav a, nav a[aria-current] { padding: 6px min(12px, 4vw - 6px); } /* all five fit on 320px */
+  .matchup select { flex: 1 1 120px; }
 }

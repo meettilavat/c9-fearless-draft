@@ -3,12 +3,10 @@ import type { Role } from '../lib/api'
 import { day, gameRange, pct, roleName } from '../lib/format'
 import { easiest, ranked, useLeague, type Board, type Exposure, type Rival } from '../lib/league'
 import { useApp } from '../lib/series'
-import { nobodyCan } from '../lib/share'
+import { and, nobodyCan } from '../lib/share'
 import { vars } from '../lib/style'
 import { Fresh, Stroke } from '../parts/controls'
 import { Magnet } from '../parts/Magnet'
-
-const list = (names: string[]) => new Intl.ListFormat('en-US').format(names)
 
 /** Every opponent in our league on one board: where each team breaks, and where we do. */
 export function League() {
@@ -32,7 +30,7 @@ export function League() {
       <header className="league-head">
         <h1 aria-live="polite">
           {first.length
-            ? `${list(first)} ${verb} ${single ? 'the easiest to push off their champions' : 'out of champions first'}`
+            ? `${and(first)} ${verb} ${single ? 'the easiest to push off their champions' : 'out of champions first'}`
             : single ? 'Who is the easiest to push off their champions?' : 'Who runs out of champions first?'}
         </h1>
         <button type="button" onClick={() => window.print()} disabled={!board?.ours}>Print</button>
@@ -62,7 +60,7 @@ function Teams({ board, first, stopped }: { board: Board; first: string[]; stopp
     return (
       <Line key={id} team={{ id, name }} who={target} best={row?.best} first={!!target && first.includes(target.player)} note={id === next ? working : row && 'Nobody we know enough about'}>
         {row?.take.map((c) => <Magnet key={c} name={c} size={44} />)}
-        {row && <span className="paper">{list(row.take)}</span>}
+        {row && <span className="paper">{and(row.take)}</span>}
         {target && !row.take.length && <small>None of ours can play their champions</small>}
       </Line>
     )
@@ -121,7 +119,7 @@ function Fine({ board }: { board: Board }) {
       {any && `Simulated: we take one of that player’s champions ${series.bestOf === 1 ? 'and ban another' : `in every game and ban one from game ${any.late[0]} on`}. Otherwise both teams draft the way they have on stage. `}
       A point or two is noise, and none of this says who wins. {edits.disabled && `${nobodyCan(edits.disabled)} `}
       {board.season ? `Line-ups are the ones reported for ${board.season}. ` : `Line-ups are from each team’s last match in the data, up to ${day(meta.data.to)}, so later moves are missing. `}
-      {unknown.length > 0 && `Not counted, because we haven’t seen enough of them in their role: ${list(unknown)}.`}
+      {unknown.length > 0 && `Not counted, because we haven’t seen enough of them in their role: ${and(unknown)}.`}
     </p>
   )
 }

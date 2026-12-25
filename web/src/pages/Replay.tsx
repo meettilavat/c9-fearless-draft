@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ROLES, useQuery, type Replay as ReplayData, type ReplayGame, type Side } from '../lib/api'
-import { day, pct, plural, roleName } from '../lib/format'
+import { day, eventName, pct, plural, roleName } from '../lib/format'
 import { Fresh, Stroke } from '../parts/controls'
 import { Lanes } from '../parts/Lanes'
 import { Magnet } from '../parts/Magnet'
@@ -17,7 +17,7 @@ export function Replay({ id }: { id: string }) {
         {r && (
           <>
             <p className="lead">
-              {r.event}, {r.stage}, {day(r.date)}. Knowing only earlier days, the app had {r.top5} of the {r.actions} picks and bans among its
+              {eventName(r.event)}, {r.stage}, {day(r.date)}. Knowing only earlier days, the app had {r.top5} of the {r.actions} picks and bans among its
               five best guesses, and {r.top1} as its first.
             </p>
             <p className="hint">Highlighted champions were in its top five. Click a step to see what it expected there.</p>
