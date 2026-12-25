@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -9,7 +10,7 @@ import pytest
 from anyio.from_thread import start_blocking_portal
 from mcp import Client, StdioServerParameters
 
-from fearless import api, cli, config, mcp_server
+from fearless import api, config, mcp_server
 from fearless.data import DRAFT_ORDER
 
 SERVER = [sys.executable, "-m", "fearless.cli", "mcp", "--demo"]
@@ -208,27 +209,30 @@ def test_how_accurate_is_about_real_matches_even_in_the_demo(ask):
     assert f"{api.proof()['games']} real LCS and LEC games" in text and mcp_server.MADE_UP not in text
 
 
-def test_a_first_start_builds_the_league_and_keeps_stdout_for_the_protocol(tmp_path):
-    index = tmp_path / "new.sqlite"
+def talk(server: list[str], env: dict[str, str], tool: str, **arguments) -> str:
+    """Starts a server the way an IDE does, asks one thing and hangs up. Everything it prints has to be an answer."""
     hello = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
     messages = [{"id": 1, "method": "initialize", "params": hello}, {"method": "notifications/initialized"},
-                {"id": 2, "method": "tools/call", "params": {"name": "list_teams", "arguments": {}}}]
-    with subprocess.Popen(SERVER, env={**os.environ, "FEARLESS_INDEX": str(index)}, encoding="utf-8",
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as server:
-        server.stdin.writelines(json.dumps({"jsonrpc": "2.0", **m}) + "\n" for m in messages)
-        server.stdin.flush()
-        answers = [json.loads(server.stdout.readline()) for _ in range(2)]
-        rest, _ = server.communicate(timeout=30)  # hangs up, and the server stops by itself
-    assert [a["id"] for a in answers] == [1, 2] and rest == "" and server.returncode == 0 and index.exists()
-    assert "Kestrel Point" in answers[1]["result"]["content"][0]["text"]
+                {"id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}]
+    with subprocess.Popen(server, env=env, encoding="utf-8",
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        process.stdin.writelines(json.dumps({"jsonrpc": "2.0", **m}) + "\n" for m in messages)
+        process.stdin.flush()
+        answers = [json.loads(process.stdout.readline()) for _ in range(2)]
+        rest, _ = process.communicate(timeout=30)  # hangs up, and the server stops by itself
+    assert [a["id"] for a in answers] == [1, 2] and rest == "" and process.returncode == 0
+    return answers[1]["result"]["content"][0]["text"]
 
 
-def test_a_fresh_clone_answers_from_the_made_up_league(monkeypatch, tmp_path):
-    started = []
-    monkeypatch.setattr(mcp_server, "run", lambda: started.append((config.DEMO, config.INDEX_PATH.name)))
-    monkeypatch.setattr(config, "INDEX_PATH", tmp_path / "index.sqlite")  # nobody has run `fearless setup`
-    monkeypatch.setattr(config, "DEMO", False)
-    monkeypatch.delenv("FEARLESS_INDEX")
-    monkeypatch.setenv("FEARLESS_DEMO", "0")
-    cli.answer_agents()
-    assert started == [(True, "demo.sqlite")]
+def test_a_first_start_builds_the_league_and_keeps_stdout_for_the_protocol(tmp_path):
+    index = tmp_path / "new.sqlite"
+    assert "Kestrel Point" in talk(SERVER, {**os.environ, "FEARLESS_INDEX": str(index)}, "list_teams") and index.exists()
+
+
+def test_a_fresh_clone_knows_real_teams(tmp_path):
+    """Only what git has, and no data folder: somebody clones the repository and asks their IDE's agent about LYON."""
+    shutil.copytree(config.PACKAGE, tmp_path / "src" / "fearless", ignore=shutil.ignore_patterns("__pycache__"))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FEARLESS_")} | {"PYTHONPATH": str(tmp_path / "src")}
+    text = talk([sys.executable, "-m", "fearless.cli", "mcp"], env, "list_teams", league="lcs")
+    assert "- LYON (LCS, " in text and "- Cloud9 (LCS, " in text and mcp_server.PUBLIC in text
+    assert (tmp_path / "data" / "public.sqlite").exists()

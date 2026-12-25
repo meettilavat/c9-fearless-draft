@@ -18,6 +18,10 @@ def start(self):
     raise RuntimeError("can't start new thread")
 threading.Thread.start = start
 import bridge
+from fearless import data, draft
+read = data.get_store()
+bridge.load(memoryview(bridge.keep()))  # in the browser, the matches come ready-made
+assert data.get_store() is not read and draft.get_model(data.get_store()).store is data.get_store()
 
 async def ask(method, target, body="", stay=None):
     answer, gone = {"parts": []}, asyncio.Event()

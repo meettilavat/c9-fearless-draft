@@ -1,10 +1,10 @@
 -- Questions a scout asks that go one step further than the Scout page.
 --
--- Two data sources come with the project: "Real matches" (after `uv run fearless setup`) and "Made-up league" (after
--- `uv run fearless demo`). Put the caret in a query, press Ctrl+Enter and choose one. Every query asks about one team:
--- LYON in the real matches, Kestrel Point in the made-up ones. Type another name to scout somebody else.
+-- Two data sources come with the project: "Public record" (after the first `uv run fearless demo`) and "Real matches", the
+-- licensed ones (after `uv run fearless setup`). Put the caret in a query, press Ctrl+Enter and choose one. Every query asks
+-- about LYON. Type another name to scout somebody else.
 --
--- Rows from the real matches are licensed. Don't save them in this repository.
+-- Don't save rows from the licensed matches in this repository.
 
 
 -- 1. What can each of them play? Champions with three or more stage games, for the five who played last.
@@ -16,7 +16,7 @@ WITH played AS (
 five AS (
     SELECT player_id, role
     FROM played
-    WHERE team_id IN (SELECT team_id FROM teams WHERE name IN ('LYON', 'Kestrel Point'))
+    WHERE team_id IN (SELECT team_id FROM teams WHERE name = 'LYON')
     ORDER BY started_at DESC LIMIT 5
 )
 SELECT p.player_name AS player, f.role, p.champion, count(*) AS games, sum(p.won) AS won,
@@ -31,7 +31,7 @@ ORDER BY f.role, games DESC;
 --    champion until then), by game of the series, next to the other teams at the same events.
 WITH played AS (
     SELECT g.game_number, date(g.started_at) AS day, s.event,
-           p.team_id IN (SELECT team_id FROM teams WHERE name IN ('LYON', 'Kestrel Point')) AS theirs,
+           p.team_id IN (SELECT team_id FROM teams WHERE name = 'LYON') AS theirs,
            count(*) OVER (PARTITION BY p.player_id, p.champion ORDER BY g.started_at) <= 3 AS off
     FROM picks p JOIN games g USING (game_id) JOIN series s USING (series_id)
     WHERE g.valid AND g.winner_team_id <> ''
@@ -54,7 +54,7 @@ WITH played AS (
 )
 SELECT date(started_at) AS day, game_number AS game, player_name AS player, role, champion, games_before, won
 FROM played
-WHERE team_id IN (SELECT team_id FROM teams WHERE name IN ('LYON', 'Kestrel Point'))
+WHERE team_id IN (SELECT team_id FROM teams WHERE name = 'LYON')
   AND game_number >= 3 AND games_before < 3
 ORDER BY started_at DESC, player;
 
@@ -62,7 +62,7 @@ ORDER BY started_at DESC, player;
 -- 4. Whom do opponents already ban out? Bans against them this season, next to the player who has played that champion
 --    most for them (empty if nobody has).
 WITH them AS (
-    SELECT team_id FROM teams WHERE name IN ('LYON', 'Kestrel Point')
+    SELECT team_id FROM teams WHERE name = 'LYON'
 ),
 bans AS (
     SELECT d.champion, count(*) AS bans, sum(d.seq <= 6) AS first_phase
@@ -92,6 +92,6 @@ SELECT CASE WHEN g.blue_team_id = t.team_id THEN 'blue' ELSE 'red' END AS side,
 FROM teams t
 JOIN games g ON t.team_id IN (g.blue_team_id, g.red_team_id)
 JOIN draft_actions d ON d.game_id = g.game_id AND d.seq = 1
-WHERE t.name IN ('LYON', 'Kestrel Point') AND g.valid AND g.winner_team_id <> '' AND g.started_at >= '2026-01-01'
+WHERE t.name = 'LYON' AND g.valid AND g.winner_team_id <> '' AND g.started_at >= '2026-01-01'
   AND (SELECT count(*) FROM draft_actions a WHERE a.game_id = g.game_id) = 20
 GROUP BY side, pick_order;

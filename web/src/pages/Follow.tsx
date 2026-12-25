@@ -44,9 +44,10 @@ export function FollowList() {
           </ul>
         </Fresh>
         <p className="hint">
-          {meta.data.demo
-            ? 'These series are made up, like everything in this demo. With real data the app reads the recorded match feed instead.'
-            : 'The app reads the recorded match feed line by line, the way it came in during the match, but without the waiting. It hasn’t been connected to a live match yet.'}
+          {meta.data.source === 'grid'
+            ? 'The app reads the recorded match feed line by line, the way it came in during the match, but without the waiting.'
+            : `The picks and bans ${meta.data.demo ? 'are made up, like everything in this demo' : 'are real, and so is their order'}. Nobody wrote down when each one was made, so the page sets its own pace.`}
+          {' '}It hasn’t been connected to a live match yet.
         </p>
       </section>
     </>
@@ -90,7 +91,7 @@ export function Follow({ id }: { id: string }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [play, playing, step])
 
-  const [head, sub] = start && draft ? say(view, start, draft, meta.data.demo, !clock.more) : ['', '']
+  const [head, sub] = start && draft ? say(view, start, draft, meta.data.source === 'grid', !clock.more) : ['', '']
   const named = view.drafts.flatMap((d) => d.steps).filter((s) => s.champion)
   const right = named.filter(inTopFive).length
   const coming = messages[at] as Message | undefined // while a new game is announced, its first expectation is up already
@@ -171,7 +172,7 @@ const landed = (draft: Drafted, start: Start) => {
 }
 
 /** What just happened or comes next, and a second, smaller line about it. */
-function say(view: View, start: Start, draft: Drafted, demo: boolean, waiting: boolean): [string, string] {
+function say(view: View, start: Start, draft: Drafted, timed: boolean, waiting: boolean): [string, string] {
   const name = (team: string) => start.teams[team].name
   const m = view.last!
   const [x, y] = view.score
@@ -202,7 +203,7 @@ function say(view: View, start: Start, draft: Drafted, demo: boolean, waiting: b
     default:
       return [
         draft.again ? `Game ${draft.game} starts over` : `Game ${draft.game}`,
-        `${name(draft[draft.first])} pick first, on the ${draft.first} side${draft.wait && !demo ? `. This draft began ${Math.round(draft.wait / 60)} minutes after game ${draft.game - 1} ended` : ''}`,
+        `${name(draft[draft.first])} pick first, on the ${draft.first} side${draft.wait && timed ? `. This draft began ${Math.round(draft.wait / 60)} minutes after game ${draft.game - 1} ended` : ''}`,
       ]
   }
 }

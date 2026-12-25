@@ -1,0 +1,16 @@
+The games in leaguepedia.tsv.gz
+
+Source:   Leaguepedia, https://lol.fandom.com, written by its community
+Licence:  Creative Commons Attribution-ShareAlike 3.0, https://creativecommons.org/licenses/by-sa/3.0/
+          This file of games stays under that licence. The rest of the project has its own, see LICENSE.
+
+What we changed:
+- We put four of its tables together (ScoreboardGames, PicksAndBansS7, Tournaments and MatchSchedule) and kept one row
+  per game since January 2025, with the columns the app uses.
+- We kept the first divisions, the international events, and the second divisions of North America and Korea. The
+  Esports Nations Cup is left out.
+- Players' real names are left out. Where Leaguepedia tells two players apart by their real names, four characters stand
+  in for them, such as Loki#4f2a.
+- League names are short, and the 20 steps of each draft are in the order in which they happened.
+
+"uv run fearless update" gets newer games from the same place and changes them in the same way.

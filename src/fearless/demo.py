@@ -1,10 +1,10 @@
-"""A made-up league, so anyone can run the app and its tests without the licensed GRID data.
+"""A made-up league, so the tests and examples need neither the licensed GRID data nor a real player's numbers.
 
 Ten teams of invented players draft four splits of Fearless series. Nothing here comes from real matches: champion
 names and usual roles are public knowledge, everything else is drawn from a fixed random seed. Drafts follow simple
 rules (players favour their own champions, bans go at the opponent's) that are deliberately not the app's model.
 
-Run the app on it with:  uv run fearless demo
+Run the app on it with FEARLESS_DEMO=1 in the environment:  uv run fearless serve
 """
 from __future__ import annotations
 
