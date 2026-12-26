@@ -185,9 +185,11 @@ cd web && npm ci && npm test  # 119 tests for the web app
 - **PyCharm and WebStorm inspections.** Run from the command line over the finished code, three times. They found four
   values that might not exist by the time something reads them, two parameters nothing read, an unused variable and an
   unused import, and seven places where several actions were squeezed into one expression. All of them are fixed, and
-  the last run, over everything added since, found nothing new.
+  the third run found nothing new.
 - **Qodana.** Repeats PyCharm's part on GitHub after every push, set up in `qodana.yaml`. An error or a warning fails
-  it.
+  it. That happened once, on December 25, after the third local run: three warnings about variables that might not be
+  set and one about a number format. All four were false alarms. The next commit wrote those lines more plainly, and
+  Qodana passed again.
 - **Junie and Air.** [AGENTS.md](AGENTS.md) and `.junie/` tell an agent how this project works and what the data licence
   forbids. The app is an MCP server too (`uv run fearless mcp`), so an agent can ask "Who on LYON can we run out of
   champions?" and gets the Plan page's answer. It's set up for Junie and for Air's cloud tasks.

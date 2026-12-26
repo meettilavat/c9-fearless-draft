@@ -52,7 +52,9 @@ people had written the roles down. It has every one of our 1,697 games, and all 
   found seven places where several actions were squeezed into one expression. Tests had passed over all of them, and all
   of them are fixed. The third run found nothing new.
 - **Qodana** repeats PyCharm's checks on GitHub after every push. The first run went through 115 checks and found no
-  errors or warnings, only 27 remarks on style.
+  errors or warnings, only 27 remarks on style. On December 25, after the third local run, it failed on four warnings:
+  three about variables that might not be set and one about a number format. The agent looked at each and found four
+  false alarms. It wrote those lines more plainly instead of silencing the check, and the next run passed.
 - **JetBrains' HTTP Client** sends the running app the questions the web app asks it, 20 requests with 21 checks on the
   answers. All of them pass, on the public record and on the licensed matches. GitHub repeats them on Linux after every
   push.
